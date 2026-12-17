@@ -1,0 +1,225 @@
+"""SiriusXM now-playing metadata from StellarTunerLog.
+
+Two feeds are supported:
+
+* the free bulk feed published for the Dispatcharr community
+  (``https://stellartunerlog.com/nowplaying.json``), and
+* the keyed API (``https://api.stellartunerlog.com/v1/nowplaying`` with an
+  ``X-API-Key`` header) for people with a subscription.
+
+Both return ``{"stations": {id: {name, channel_number, artist, title, album,
+cut_type, artwork_url, ...}}}``. A Dispatcharr channel is matched to a
+station by name (or by an explicit override: station id, name or number).
+"""
+
+import difflib
+import logging
+import re
+import threading
+import time
+import unicodedata
+
+from . import httputil
+from .nowplaying import Track
+
+log = logging.getLogger("yulelog.stellar")
+
+FREE_FEED = "https://stellartunerlog.com/nowplaying.json"
+API_FEED = "https://api.stellartunerlog.com/v1/nowplaying"
+
+# cut types that are not a song or a show segment worth naming on screen
+_HIDE_CUTS = {"spot", "promo", "link", "id", "sweeper", "liner"}
+_PREFIX_TOKENS = ("siriusxm", "sirius xm", "sirius", "sxm", "xm radio", "xm")
+
+
+def normalize(name):
+    text = unicodedata.normalize("NFKD", str(name or "")).encode("ascii", "ignore").decode()
+    text = text.casefold().replace("&", " and ").replace("'", "")
+    return re.sub(r"[^a-z0-9]+", "", text)
+
+
+def _strip_prefixes(text):
+    t = text.strip()
+    changed = True
+    while changed:
+        changed = False
+        low = t.casefold()
+        for token in _PREFIX_TOKENS:
+            if low.startswith(token) and (len(t) == len(token) or not t[len(token)].isalnum()):
+                t = t[len(token):].lstrip(" -:|.•·")
+                changed = True
+                break
+    return t
+
+
+def name_candidates(channel_name):
+    """Plausible station names hidden in a Dispatcharr channel name.
+
+    "US| SXM: Holly (HD)" -> "us sxm holly hd", "holly hd", "holly", ...
+    """
+    raw = str(channel_name or "")
+    variants = {raw}
+    no_brackets = re.sub(r"[\(\[\{][^\)\]\}]*[\)\]\}]", " ", raw)
+    variants.add(no_brackets)
+    for v in list(variants):
+        for part in re.split(r"\s*[|:•·]\s*|\s+-\s+", v):
+            variants.add(part)
+    for v in list(variants):
+        variants.add(re.sub(r"^\s*\d{1,4}\s*[-.)]?\s+", "", v))        # "002 - Hits 1"
+        variants.add(re.sub(r"\b(hd|fhd|uhd|sd|4k|backup|alt)\b", " ", v, flags=re.I))
+    out = []
+    for v in variants:
+        for cand in (v, _strip_prefixes(v)):
+            n = normalize(cand)
+            if n and n not in out:
+                out.append(n)
+    out.sort(key=len, reverse=True)
+    return out
+
+
+def channel_number_hint(channel_name):
+    m = re.search(r"(?:\bch(?:annel)?\.?\s*|#|\(\s*)(\d{1,3})\b", str(channel_name or ""), re.I)
+    return int(m.group(1)) if m else None
+
+
+def stations_from_payload(payload):
+    stations = payload.get("stations") if isinstance(payload, dict) else payload
+    if isinstance(stations, dict):
+        rows = []
+        for key, value in stations.items():
+            if isinstance(value, dict):
+                rows.append({"id": str(value.get("id") or key), **value})
+        return rows
+    if isinstance(stations, list):
+        return [s for s in stations if isinstance(s, dict)]
+    return []
+
+
+def match_station(stations, channel_name, override=""):
+    """Return the station dict for a channel, or None."""
+    if not stations:
+        return None
+    by_id = {str(s.get("id", "")).casefold(): s for s in stations}
+    by_name = {}
+    by_number = {}
+    for s in stations:
+        by_name.setdefault(normalize(s.get("name")), s)
+        by_name.setdefault(normalize(_strip_prefixes(str(s.get("name") or ""))), s)
+        try:
+            by_number.setdefault(int(s.get("channel_number")), s)
+        except (TypeError, ValueError):
+            pass
+    override = str(override or "").strip()
+    if override:
+        if override.casefold() in by_id:
+            return by_id[override.casefold()]
+        if override.isdigit() and int(override) in by_number:
+            return by_number[int(override)]
+        return by_name.get(normalize(_strip_prefixes(override))) or by_name.get(normalize(override))
+    cands = name_candidates(channel_name)
+    for cand in cands:
+        if cand in by_name:
+            return by_name[cand]
+    number = channel_number_hint(channel_name)
+    if number is not None and number in by_number:
+        return by_number[number]
+    # last resort: close fuzzy match on the longest candidate only
+    if cands:
+        best = difflib.get_close_matches(cands[0], list(by_name), n=1, cutoff=0.9)
+        if best:
+            return by_name[best[0]]
+    return None
+
+
+def station_track(station):
+    cut = str(station.get("cut_type") or "").casefold()
+    name = station.get("name") or ""
+    number = station.get("channel_number")
+    label = f"SiriusXM {name}" + (f" · Ch {number}" if number else "")
+    if cut in _HIDE_CUTS:
+        return Track(title=name, artist="", source_label=label,
+                     art_url=None, extra={"station": name, "cut_type": cut})
+    return Track(
+        title=str(station.get("title") or ""),
+        artist=str(station.get("artist") or ""),
+        album=str(station.get("album") or ""),
+        art_url=station.get("artwork_url") or None,
+        source_label=label,
+        extra={"station": name, "cut_type": cut},
+    )
+
+
+class StellarFeed:
+    """Polls the feed and publishes the matched station's track to NowPlaying."""
+
+    def __init__(self, *, api_key="", feed_url="", channel_name="", override="",
+                 delay_secs=0.0, nowplaying=None, clock=None, label="stellar", latency=None):
+        self.api_key = api_key.strip()
+        self.url = feed_url or (API_FEED if self.api_key else FREE_FEED)
+        self.channel_name = channel_name
+        self.override = override
+        self.delay = max(0.0, float(delay_secs or 0))
+        self.latency = latency      # callable: extra seconds YuleLog itself holds the audio back
+        self.nowplaying = nowplaying
+        self.clock = clock
+        self.label = label
+        self.station = None
+        self._stop = threading.Event()
+        self._pending = []        # [(apply_at_monotonic, Track)]
+        self._thread = threading.Thread(target=self._run, daemon=True, name="stellar")
+
+    def start(self):
+        self._thread.start()
+        return self
+
+    def stop(self):
+        self._stop.set()
+
+    def fetch(self):
+        headers = {"X-API-Key": self.api_key} if self.api_key else {}
+        payload = httputil.get_json(self.url, headers=headers, timeout=15, max_bytes=32 * 1024 * 1024)
+        return payload, stations_from_payload(payload)
+
+    def _run(self):
+        interval = 30
+        warned = False
+        while not self._stop.is_set():
+            try:
+                payload, stations = self.fetch()
+                station = match_station(stations, self.channel_name, self.override)
+                if station is None:
+                    if not warned:
+                        log.warning("No StellarTunerLog station matches channel %r%s",
+                                    self.channel_name,
+                                    f" (override {self.override!r})" if self.override else "")
+                        warned = True
+                else:
+                    if self.station is None or self.station.get("id") != station.get("id"):
+                        log.info("Channel %r matched SiriusXM station %r (ch %s)", self.channel_name,
+                                 station.get("name"), station.get("channel_number"))
+                    self.station = station
+                    extra = 0.0
+                    if self.latency is not None:
+                        try:
+                            extra = max(0.0, float(self.latency()))
+                        except Exception:
+                            extra = 0.0
+                    self._pending.append((time.monotonic() + self.delay + extra, station_track(station)))
+                try:
+                    interval = max(10, min(60, int(payload.get("poll_interval_seconds") or 30) // 2))
+                except Exception:
+                    interval = 15
+            except Exception as exc:
+                log.warning("StellarTunerLog poll failed: %s", exc)
+                interval = 60
+            deadline = time.monotonic() + interval
+            while not self._stop.is_set() and time.monotonic() < deadline:
+                self._publish_due()
+                self._stop.wait(0.5)
+
+    def _publish_due(self):
+        now = time.monotonic()
+        while self._pending and self._pending[0][0] <= now:
+            _, track = self._pending.pop(0)
+            if self.nowplaying is not None:
+                self.nowplaying.set(track, self.clock.now() if self.clock else 0.0)

@@ -1,0 +1,73 @@
+{
+  "manifest_version": 2,
+  "name": "YuleLog",
+  "version": "0.2.0",
+  "description": "Cozy fireplace channels: a looping fire (or any channel) with music from Navidrome/Subsonic, Music Assistant or another channel's audio, plus a now-playing overlay.",
+  "author": "CtznSniiips",
+  "license": "MIT",
+  "min_dispatcharr_version": "v0.34.0",
+  "help_url": "https://github.com/CtznSniiips/YuleLog",
+  "repo_url": "https://github.com/CtznSniiips/YuleLog",
+  "capabilities": [
+    "background_tasks",
+    "persistent_service",
+    "network_listener",
+    "subprocess",
+    "outbound_network",
+    "celery_dispatch",
+    "proxy_internals"
+  ],
+  "actions": [
+    {
+      "id": "publish",
+      "label": "Create / Update Channels",
+      "description": "Write the YuleLog playlist and guide, register them in Dispatcharr and refresh them. Reloads the plugin so new channel slots appear; active YuleLog streams restart.",
+      "button_label": "Create / Update",
+      "button_variant": "filled",
+      "button_color": "green"
+    },
+    {
+      "id": "refresh_catalog",
+      "label": "Refresh Music Libraries",
+      "description": "Load playlists and genres from Navidrome/Subsonic and Music Assistant for the channel settings.",
+      "button_label": "Refresh Libraries",
+      "button_variant": "filled",
+      "button_color": "blue",
+      "async": true
+    },
+    {
+      "id": "test_sources",
+      "label": "Test Connections",
+      "description": "Check the music servers and the SiriusXM metadata feed, and show which station each channel's audio matches.",
+      "button_label": "Test",
+      "button_variant": "outline",
+      "button_color": "blue",
+      "async": true
+    },
+    {
+      "id": "download_video",
+      "label": "Download Video",
+      "description": "Download the video from 'Video URL to download' into YuleLog's video library (up to 2 GB).",
+      "button_label": "Download",
+      "button_variant": "outline",
+      "button_color": "orange",
+      "async": true
+    },
+    {
+      "id": "reload_lists",
+      "label": "Reload Video List",
+      "description": "Pick up videos added through the upload page, the video folder or downloads. Reloads the plugin; active YuleLog streams restart.",
+      "button_label": "Reload",
+      "button_variant": "outline",
+      "button_color": "blue"
+    },
+    {
+      "id": "restart_streams",
+      "label": "Restart Active Channels",
+      "description": "Stop every running YuleLog channel so viewers reconnect with the current settings.",
+      "button_label": "Restart",
+      "button_variant": "outline",
+      "button_color": "orange"
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+# Changelog
+
+## 0.2.0 - 2026-12-17
+
+- New audio source: SUB/WAVE radio. Plays the station's Icecast stream (MP3, AAC, Opus or FLAC; private
+  stations via the station password) with the DJ's now playing and album art in the overlay.
+
+- Hardware encoders are tested once (cached) before use; VAAPI falls back to constant-quality mode on drivers
+  that only support CQP (e.g. Intel i965), and to libx264 if nothing works, instead of failing each start.
+- Live channel audio is decoded separately, so a channel starts at once (silence until the live audio arrives)
+  instead of missing Dispatcharr's 8 s startup timeout.
+- Faster shutdown when Dispatcharr reconnects to a channel.
+- The now-playing overlay defaults to the top left.
+- Live channel audio goes through a jitter buffer that holds Dispatcharr's large data blocks (often 10 s+ of
+  audio each) instead of dropping most of each one, which caused constant skipping. StellarTunerLog track
+  changes are delayed by the buffered amount so the overlay stays in step.
+
+- Create / Update Channels no longer reloads the plugin, which was cutting off every playing YuleLog channel.
+- Faster, cleaner shutdown on plugin updates; the restarted server waits for its port instead of failing.
+
+- Channel profiles: choose which Dispatcharr channel profiles show each YuleLog channel (default: all).
+  Applied by Create / Update Channels; auto-sync no longer resets them.
+
+- Channel logos: upload one per channel or paste a logo URL; channels without one use the YuleLog logo.
+  Logos are copied into `/data/logos/yulelog/` (Dispatcharr refuses loopback logo URLs).
+
+- New built-in videos: a stone fireplace (the default) and a red brick fireplace, cut into seamless loops
+  with `tools/make_loop.sh`. Channels set to a retired built-in video switch to the stone fireplace.
+- Video upload page (optional, port 9394, Dispatcharr admin login) for videos of any size or format, plus a
+  *Video folder* setting that lists videos from a mounted folder, and a **Reload Video List** action.
+- Auto-created channels now use the channel number set in YuleLog (the group switches to provider numbering once).
+- Music Assistant: shuffle and repeat are set with their own commands, so playback also starts on servers whose
+  play command has no shuffle option; the log now names the player and the stream address.
+- Tested against a real Music Assistant server (filesystem library, playlist, Squeezelite provider).
+
+## 0.1.0 - 2026-12-17
+
+First release.
+
+- YuleLog channels: a looping video (the built-in procedural hearth, a downloaded or local video, an
+  uploaded image, or any Dispatcharr channel) with audio from Navidrome/Subsonic, Music Assistant,
+  another Dispatcharr channel, the video's own sound, or a crackling fire.
+- Subsonic: random library, playlists, genres or starred tracks; minimum rating and year filters;
+  shuffle, gapless playback, optional crossfade and scrobbling.
+- Music Assistant: each channel joins Music Assistant as a Squeezelite player; YuleLog can resume its
+  queue or start the channel's playlists, genres, favorites or any item URIs.
+- Now-playing overlay with album art, progress and source label; shown always or on each track change.
+- SiriusXM now playing from StellarTunerLog (free feed or API key) for channel audio whose name matches
+  a SiriusXM station, with a per-channel station override and metadata delay.
+- Optional fire crackle mixed under any audio.
+- Publishes an M3U account and XMLTV guide and can create the Dispatcharr channels automatically.
