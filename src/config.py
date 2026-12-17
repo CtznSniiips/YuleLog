@@ -62,6 +62,7 @@ CHANNEL_DEFAULTS = {
     "number": 0,
     "logo": "",
     "logo_url": "",
+    "profiles": ["_all"],
     "video": BUILTIN_VIDEO,
     "video_channel": "_none",
     "video_custom": "",
@@ -143,6 +144,14 @@ def mac_for_slot(n):
     """Stable, locally administered MAC for a channel's Music Assistant player
     (must match engine.slimproto.mac_for_slot)."""
     return "02:79:6c:%02x:%02x:%02x" % (0x67, (n >> 8) & 0xFF, n & 0xFF)
+
+
+def profile_selection(settings, n):
+    """Channel profile ids the channel should be in, or None for all profiles."""
+    chosen = _list(channel(settings, n)["profiles"])
+    if not chosen or "_all" in chosen:
+        return None
+    return {int(v) for v in chosen if str(v).isdigit()}
 
 
 LOGO_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".gif")

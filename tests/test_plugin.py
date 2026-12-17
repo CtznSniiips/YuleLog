@@ -99,7 +99,8 @@ def test_publish_and_refresh_sequence(monkeypatch, tmp_path):
     outputs.advance(str(tmp_path), dispatch, lambda tid: _Task())
     assert groups["auto"] is True and len(dispatched) == 3
     assert groups["props"] == {"custom_epg_id": epg.rows["YuleLog"].id, "channel_numbering_mode": "provider",
-                               "yulelog_numbering": True}
+                               "yulelog_numbering": True, "skip_channel_profile_memberships": True,
+                               "yulelog_profiles": True}
     state = outputs.advance(str(tmp_path), dispatch, lambda tid: _Task())
     assert state["phase"] == "complete"
     # a second publish does not need the extra pass
@@ -154,3 +155,51 @@ def test_download_video(tmp_path):
     assert (tmp_path / "videos" / "Fire place.webm").stat().st_size == 5004
     from yulelog import config
     assert config.library_videos(str(tmp_path)) == ["Fire place.webm"]
+
+
+class _Membership:
+    def __init__(self, store, channel_id, channel_profile_id, enabled=True):
+        self.store, self.channel_id, self.channel_profile_id, self.enabled = store, channel_id, channel_profile_id, enabled
+
+    def save(self, update_fields):
+        pass
+
+
+class _MemberManager:
+    def __init__(self):
+        self.rows = []
+
+    def filter(self, channel_id):
+        return [r for r in self.rows if r.channel_id == channel_id]
+
+    def create(self, channel_id, channel_profile_id, enabled):
+        self.rows.append(_Membership(self, channel_id, channel_profile_id, enabled))
+
+
+class _Values(list):
+    def values_list(self, *a, flat=False):
+        return self
+
+    def distinct(self):
+        return self
+
+
+def test_apply_profiles(monkeypatch):
+    members = _MemberManager()
+    members.rows.append(_Membership(members, 100, 2, enabled=True))      # channel 1 currently in profile 2
+    by_tvg = {"yulelog-1": [100], "yulelog-2": [200]}
+    models = types.SimpleNamespace(
+        ChannelProfile=types.SimpleNamespace(objects=types.SimpleNamespace(
+            values_list=lambda *a, flat=False: [1, 2, 3])),
+        Channel=types.SimpleNamespace(objects=types.SimpleNamespace(
+            filter=lambda **kw: _Values(by_tvg[kw["streams__tvg_id"]]))),
+        ChannelProfileMembership=types.SimpleNamespace(objects=members),
+    )
+    monkeypatch.setitem(sys.modules, "apps", types.ModuleType("apps"))
+    monkeypatch.setitem(sys.modules, "apps.channels", types.ModuleType("apps.channels"))
+    monkeypatch.setitem(sys.modules, "apps.channels.models", models)
+    settings = {"channel_count": "2", "ch1_profiles": ["1", "3"]}          # channel 2 keeps the default: all
+    outputs.apply_profiles(settings, 7)
+    on = {(r.channel_id, r.channel_profile_id) for r in members.rows if r.enabled}
+    assert on == {(100, 1), (100, 3), (200, 1), (200, 2), (200, 3)}
+    assert outputs.apply_profiles(settings, 7) == 0                        # idempotent

@@ -120,6 +120,11 @@ def _enable_auto_sync(account_id, source_id=None):
         props = dict(before)
         if source_id and not props.get("custom_epg_id"):
             props["custom_epg_id"] = source_id
+        if not props.get("yulelog_profiles"):
+            # YuleLog sets profile membership per channel after each refresh, so
+            # auto-sync must not reset it for the whole group
+            props["skip_channel_profile_memberships"] = True
+            props["yulelog_profiles"] = True
         if not props.get("yulelog_numbering"):
             # "provider" mode uses each stream's tvg-chno and falls back to the
             # next free number for channels left at 0. Set once, so a later change
@@ -135,7 +140,35 @@ def _enable_auto_sync(account_id, source_id=None):
     return changed
 
 
-def advance(data_dir, dispatch_internal, result_for):
+def apply_profiles(settings, account_id):
+    """Put each YuleLog channel in the channel profiles chosen for it."""
+    from apps.channels.models import Channel, ChannelProfile, ChannelProfileMembership
+
+    all_ids = set(ChannelProfile.objects.values_list("id", flat=True))
+    changed = 0
+    for n in range(1, _config.channel_count(settings) + 1):
+        wanted = _config.profile_selection(settings, n)
+        target = all_ids if wanted is None else all_ids & wanted
+        channel_ids = list(Channel.objects.filter(streams__m3u_account_id=account_id,
+                                                  streams__tvg_id=_config.tvg_id(n))
+                           .values_list("id", flat=True).distinct())
+        for cid in channel_ids:
+            have = {m.channel_profile_id: m for m in ChannelProfileMembership.objects.filter(channel_id=cid)}
+            for pid in all_ids:
+                on = pid in target
+                row = have.get(pid)
+                if row is None:
+                    if on:
+                        ChannelProfileMembership.objects.create(channel_id=cid, channel_profile_id=pid, enabled=True)
+                        changed += 1
+                elif row.enabled != on:
+                    row.enabled = on
+                    row.save(update_fields=["enabled"])
+                    changed += 1
+    return changed
+
+
+def advance(data_dir, dispatch_internal, result_for, get_settings=None):
     """Called from the leader loop: move the refresh sequence along."""
     with _locked(data_dir):
         state = read_state(data_dir)
@@ -169,6 +202,13 @@ def advance(data_dir, dispatch_internal, result_for):
             state["task_id"] = dispatch_internal("apps.m3u.tasks.refresh_single_m3u_account",
                                                  args=[state["account_id"]])
         else:
+            if get_settings is not None:
+                try:
+                    changed = apply_profiles(get_settings() or {}, state["account_id"])
+                    if changed:
+                        logger.info("YuleLog updated %s channel profile membership(s)", changed)
+                except Exception:
+                    logger.exception("YuleLog could not update channel profiles")
             state.update(phase="complete", finished=time.time())
             logger.info("YuleLog channels published")
         _write_state(data_dir, state)

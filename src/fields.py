@@ -48,6 +48,17 @@ def channel_options():
     return opts
 
 
+def profile_options():
+    opts = [{"value": "_all", "label": "All profiles"}]
+    try:
+        from apps.channels.models import ChannelProfile
+        for pid, name in ChannelProfile.objects.order_by("name").values_list("id", "name"):
+            opts.append({"value": str(pid), "label": name})
+    except Exception as exc:
+        logger.debug("channel profiles unavailable: %s", exc)
+    return opts
+
+
 def video_options(data_dir, settings=None):
     opts = [{"value": v, "label": label} for v, label in _config.BUILTIN_VIDEOS.items()]
     for name in _config.library_videos(data_dir):
@@ -178,7 +189,7 @@ def _global_fields(settings, data_dir, cat):
     return fields
 
 
-def _channel_fields(n, settings, ch_opts, vid_opts, pl_opts, genre_opts):
+def _channel_fields(n, settings, ch_opts, vid_opts, pl_opts, genre_opts, prof_opts):
     k = lambda key: _config.ckey(n, key)  # noqa: E731
     sec = f"sec_ch{n}"
     name = _config.channel(settings, n)["name"]
@@ -188,6 +199,9 @@ def _channel_fields(n, settings, ch_opts, vid_opts, pl_opts, genre_opts):
          "default": "YuleLog" if n == 1 else f"YuleLog {n}"},
         {"id": k("number"), "label": "Channel number (0 = let Dispatcharr decide)", "type": "number",
          "section": sec, "default": 0},
+        {"id": k("profiles"), "label": "Channel profiles", "type": "multiselect", "section": sec,
+         "default": ["_all"], "options": prof_opts,
+         "help_text": "Which Dispatcharr channel profiles show this channel. Applied by 'Create / Update Channels'."},
         {"id": k("logo"), "label": "Channel logo", "type": "file", "section": sec,
          "accept": ".png,.jpg,.jpeg,.webp,.gif", "max_size": 5 * 1024 * 1024,
          "help_text": "Leave empty to use the YuleLog logo. Click 'Create / Update Channels' after changing it."},
@@ -277,6 +291,7 @@ def build_fields(settings, data_dir):
     vid_opts = video_options(data_dir, settings)
     pl_opts = _catalog.playlist_options(cat, settings)
     genre_opts = _catalog.genre_options(cat, settings)
+    prof_opts = profile_options()
     for n in range(1, _config.channel_count(settings) + 1):
-        fields += _channel_fields(n, settings, ch_opts, vid_opts, pl_opts, genre_opts)
+        fields += _channel_fields(n, settings, ch_opts, vid_opts, pl_opts, genre_opts, prof_opts)
     return fields

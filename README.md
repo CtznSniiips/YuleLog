@@ -55,7 +55,8 @@ station override* (name, number or id) when the name doesn't match. If your stre
 of using the free feed.
 
 Each channel can have its own logo (upload an image or paste a URL in the channel's settings); without one it
-uses the YuleLog logo. Click **Create / Update Channels** after changing a logo.
+uses the YuleLog logo. *Channel profiles* picks which Dispatcharr channel profiles show the channel (all by
+default). Click **Create / Update Channels** after changing a logo or profiles.
 
 ## Channel recipes
 

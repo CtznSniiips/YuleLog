@@ -2,6 +2,9 @@
 
 ## 0.2.0 - 2026-12-17
 
+- Channel profiles: choose which Dispatcharr channel profiles show each YuleLog channel (default: all).
+  Applied by Create / Update Channels; auto-sync no longer resets them.
+
 - Channel logos: upload one per channel or paste a logo URL; channels without one use the YuleLog logo.
 
 - New built-in videos: a stone fireplace (the default) and a red brick fireplace, cut into seamless loops

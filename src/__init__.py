@@ -100,7 +100,8 @@ class Plugin:
             state["next"] = now + 5
             try:
                 from celery.result import AsyncResult
-                outputs.advance(context["data_dir"], context["dispatch_internal_task"], AsyncResult)
+                outputs.advance(context["data_dir"], context["dispatch_internal_task"], AsyncResult,
+                                get_settings=lambda: _settings(context))
             except Exception:
                 logger.exception("YuleLog refresh step failed")
             finally:

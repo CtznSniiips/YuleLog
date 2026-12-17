@@ -143,3 +143,10 @@ def test_channel_logos(tmp_path):
     assert c.logo_file(base(ch1_logo=str(tmp_path / "missing.png")), 1) is None
     m3u = c.m3u_content(s, 9393)
     assert f'tvg-logo="{url1}"' in m3u and 'tvg-logo="https://x/%22a%22.png"' in m3u
+
+
+def test_profile_selection():
+    assert c.profile_selection({}, 1) is None
+    assert c.profile_selection({"ch1_profiles": ["_all", "3"]}, 1) is None
+    assert c.profile_selection({"ch1_profiles": []}, 1) is None
+    assert c.profile_selection({"ch1_profiles": ["2", "5"]}, 1) == {2, 5}
