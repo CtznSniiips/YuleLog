@@ -53,8 +53,10 @@ def running(monkeypatch, live_ts, tmp_path):
         "channel_count": "2", "server_port": port, "output_resolution": "720p", "x264_preset": "ultrafast",
         "video_bitrate": 1500,
         "ch1_video": "channel", "ch1_video_channel": "5", "ch1_audio": "video", "ch1_sxm": "off",
-        "ch2_audio": "crackle",
+        "ch2_audio": "crackle", "ch2_logo": str(tmp_path / "den.jpg"),
     }
+    from PIL import Image
+    Image.new("RGB", (64, 64), (200, 20, 20)).save(tmp_path / "den.jpg")
     srv = server.YuleLogServer(port, data_dir=str(tmp_path), get_settings=lambda: settings)
     stop = threading.Event()
     th = threading.Thread(target=srv.serve, args=(stop,), daemon=True)
@@ -114,6 +116,9 @@ def test_misconfigured_channel_is_503(running, monkeypatch):
 def test_logo_and_restart(running):
     srv, port = running
     assert urllib.request.urlopen(f"http://127.0.0.1:{port}/logo.png").read()[:4] == b"\x89PNG"
+    custom = urllib.request.urlopen(f"http://127.0.0.1:{port}/logo/2?v=abc")
+    assert custom.headers["Content-Type"] == "image/jpeg" and custom.read()[:2] == b"\xff\xd8"
+    assert urllib.request.urlopen(f"http://127.0.0.1:{port}/logo/1?v=yulelog").read()[:4] == b"\x89PNG"
     req = urllib.request.Request(f"http://127.0.0.1:{port}/internal/restart", data=b"{}", method="POST",
                                  headers={"Content-Type": "application/json"})
     assert b'"count"' in urllib.request.urlopen(req).read()

@@ -104,7 +104,7 @@ def test_custom_video_url_vs_file():
 
 def test_m3u_and_xmltv():
     s = base(ch1_name='Fire, "Big"', ch1_number=500)
-    m3u = c.m3u_content(s, 9393, "http://127.0.0.1:9393/logo.png")
+    m3u = c.m3u_content(s, 9393)
     assert m3u.startswith("#EXTM3U")
     assert 'tvg-id="yulelog-1"' in m3u and 'tvg-chno="500"' in m3u
     assert "http://127.0.0.1:9393/stream/2" in m3u
@@ -129,3 +129,17 @@ def test_video_folder(tmp_path):
 def test_retired_builtin_falls_back_to_default():
     assert build(base(ch1_video="builtin:yulelog_hearth_holiday.mp4"))["video"]["path"] == \
         "/code/assets/videos/fireplace_stone.mp4"
+
+
+def test_channel_logos(tmp_path):
+    logo = tmp_path / "den.png"
+    logo.write_bytes(b"\x89PNG fake")
+    s = base(ch1_logo=str(logo), ch2_logo_url='https://x/"a".png')
+    url1 = c.logo_url(s, 1, 9393)
+    assert url1.startswith("http://127.0.0.1:9393/logo/1?v=") and url1 != "http://127.0.0.1:9393/logo/1?v=yulelog"
+    assert c.logo_url(s, 1, 9393) == url1                      # stable between publishes
+    assert c.logo_url(s, 2, 9393) == "https://x/%22a%22.png"
+    assert c.logo_url(base(), 1, 9393) == "http://127.0.0.1:9393/logo/1?v=yulelog"
+    assert c.logo_file(base(ch1_logo=str(tmp_path / "missing.png")), 1) is None
+    m3u = c.m3u_content(s, 9393)
+    assert f'tvg-logo="{url1}"' in m3u and 'tvg-logo="https://x/%22a%22.png"' in m3u

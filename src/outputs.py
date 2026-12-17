@@ -53,13 +53,12 @@ def _write_state(data_dir, state):
 def build_xmltv(settings, port, now=None, days=7):
     now = now or datetime.now(timezone.utc)
     start = now.replace(minute=0, second=0, microsecond=0) - timedelta(hours=now.hour % 4)
-    logo = f"http://127.0.0.1:{port}/logo.png"
     out = ['<?xml version="1.0" encoding="UTF-8"?>', '<tv generator-info-name="YuleLog">']
     count = _config.channel_count(settings)
     for n in range(1, count + 1):
         ch = _config.channel(settings, n)
         out.append(f'  <channel id="{_config.tvg_id(n)}"><display-name>{html.escape(ch["name"])}</display-name>'
-                   f'<icon src="{logo}"/></channel>')
+                   f'<icon src="{html.escape(_config.logo_url(settings, n, port))}"/></channel>')
     for n in range(1, count + 1):
         ch = _config.channel(settings, n)
         desc = html.escape(_config.describe_channel(settings, n))
@@ -89,7 +88,7 @@ def publish(settings, data_dir, dispatch_internal):
             return {"status": "ok", "message": "A YuleLog refresh is already running; try again shortly."}
         m3u_path = os.path.join(data_dir, M3U_FILE)
         epg_path = os.path.join(data_dir, EPG_FILE)
-        _atomic_write(m3u_path, _config.m3u_content(settings, port, f"http://127.0.0.1:{port}/logo.png"))
+        _atomic_write(m3u_path, _config.m3u_content(settings, port))
         _atomic_write(epg_path, build_xmltv(settings, port))
         account, created = M3UAccount.objects.update_or_create(
             name=_config.M3U_ACCOUNT_NAME,

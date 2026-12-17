@@ -54,6 +54,9 @@ station override* (name, number or id) when the name doesn't match. If your stre
 *metadata delay* so the overlay changes with the music. An API key from StellarTunerLog can be entered instead
 of using the free feed.
 
+Each channel can have its own logo (upload an image or paste a URL in the channel's settings); without one it
+uses the YuleLog logo. Click **Create / Update Channels** after changing a logo.
+
 ## Channel recipes
 
 - **Classic Yule log**: Video *Stone fireplace*, Audio *Crackling fire only*.

@@ -6,6 +6,7 @@ Pure Python (no Django) so it can be unit tested. Field ids:
 * channel settings are ``ch{n}_{key}`` for n = 1..MAX_CHANNELS
 """
 
+import hashlib
 import os
 import re
 import urllib.parse
@@ -59,6 +60,8 @@ VIDEO_EXTS = (".mp4", ".mkv", ".mov", ".webm", ".m4v", ".avi", ".wmv", ".flv", "
 CHANNEL_DEFAULTS = {
     "name": "",
     "number": 0,
+    "logo": "",
+    "logo_url": "",
     "video": BUILTIN_VIDEO,
     "video_channel": "_none",
     "video_custom": "",
@@ -140,6 +143,32 @@ def mac_for_slot(n):
     """Stable, locally administered MAC for a channel's Music Assistant player
     (must match engine.slimproto.mac_for_slot)."""
     return "02:79:6c:%02x:%02x:%02x" % (0x67, (n >> 8) & 0xFF, n & 0xFF)
+
+
+LOGO_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".gif")
+
+
+def logo_file(settings, n):
+    """The channel's uploaded logo, if there is a usable one."""
+    path = str(channel(settings, n)["logo"] or "").strip()
+    if path and path.lower().endswith(LOGO_EXTS) and os.path.isfile(path):
+        return path
+    return None
+
+
+def logo_url(settings, n, port):
+    """URL Dispatcharr uses for the channel logo: a pasted link, else YuleLog's
+    server (uploaded logo or the YuleLog logo). The version query changes with
+    the file so Dispatcharr picks up a new logo."""
+    custom = str(channel(settings, n)["logo_url"] or "").strip()
+    if custom.startswith(("http://", "https://")):
+        return custom.replace('"', "%22")
+    path = logo_file(settings, n)
+    if path:
+        stamp = f"{path}:{int(os.path.getmtime(path))}:{os.path.getsize(path)}"
+        version = hashlib.sha1(stamp.encode("utf-8")).hexdigest()[:8]
+        return f"http://127.0.0.1:{port}/logo/{n}?v={version}"
+    return f"http://127.0.0.1:{port}/logo/{n}?v=yulelog"
 
 
 def tvg_id(n):
@@ -361,7 +390,7 @@ def build_worker_config(settings, n, *, code_dir, data_dir, port, token, channel
     return cfg
 
 
-def m3u_content(settings, port, logo_url=None):
+def m3u_content(settings, port):
     lines = ["#EXTM3U"]
     for n in range(1, channel_count(settings) + 1):
         ch = channel(settings, n)
@@ -370,8 +399,7 @@ def m3u_content(settings, port, logo_url=None):
         number = _int(ch["number"])
         if number > 0:
             attrs.append(f'tvg-chno="{number}"')
-        if logo_url:
-            attrs.append(f'tvg-logo="{logo_url}"')
+        attrs.append(f'tvg-logo="{logo_url(settings, n, port)}"')
         lines.append(f"#EXTINF:-1 {' '.join(attrs)},{name}")
         lines.append(f"http://127.0.0.1:{port}/stream/{n}")
     return "\n".join(lines) + "\n"

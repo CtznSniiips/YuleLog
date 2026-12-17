@@ -2,6 +2,8 @@
 
 ## 0.2.0 - 2026-12-17
 
+- Channel logos: upload one per channel or paste a logo URL; channels without one use the YuleLog logo.
+
 - New built-in videos: a stone fireplace (the default) and a red brick fireplace, cut into seamless loops
   with `tools/make_loop.sh`. Channels set to a retired built-in video switch to the stone fireplace.
 - Video upload page (optional, port 9394, Dispatcharr admin login) for videos of any size or format, plus a

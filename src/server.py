@@ -159,12 +159,8 @@ class YuleLogServer:
             if path == "/health":
                 start_response("200 OK", [("Content-Type", "text/plain")])
                 return [b"OK\n"]
-            if path == "/logo.png":
-                with open(os.path.join(_CODE_DIR, "logo.png"), "rb") as fh:
-                    data = fh.read()
-                start_response("200 OK", [("Content-Type", "image/png"), ("Content-Length", str(len(data))),
-                                          ("Cache-Control", "max-age=86400")])
-                return [data]
+            if path == "/logo.png" or path.startswith("/logo/"):
+                return self._serve_logo(path, start_response)
             if path == "/internal/status":
                 return self._json(start_response, "200 OK", {"active": [
                     {"slot": s, "name": i["name"], "since": i["since"]} for s, i in sorted(self.active.items())]})
@@ -182,6 +178,24 @@ class YuleLogServer:
             return [b"Not Found\n"]
         finally:
             _close_db()
+
+    def _serve_logo(self, path, start_response):
+        import mimetypes
+
+        logo = os.path.join(_CODE_DIR, "logo.png")
+        slot = path.rsplit("/", 1)[-1].split(".", 1)[0]
+        if slot.isdigit():
+            logo = _config.logo_file(self.get_settings() or {}, int(slot)) or logo
+        try:
+            with open(logo, "rb") as fh:
+                data = fh.read(20 * 1024 * 1024)
+        except OSError:
+            start_response("404 Not Found", [("Content-Type", "text/plain")])
+            return [b"Not Found\n"]
+        ctype = mimetypes.guess_type(logo)[0] or "image/png"
+        start_response("200 OK", [("Content-Type", ctype), ("Content-Length", str(len(data))),
+                                  ("Cache-Control", "max-age=3600")])
+        return [data]
 
     @staticmethod
     def _json(start_response, status, data):
