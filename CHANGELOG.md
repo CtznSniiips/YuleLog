@@ -4,7 +4,6 @@
 
 - New audio source: SUB/WAVE radio. Plays the station's Icecast stream (MP3, AAC, Opus or FLAC; private
   stations via the station password) with the DJ's now playing and album art in the overlay.
-
 - Hardware encoders are tested once (cached) before use; VAAPI falls back to constant-quality mode on drivers
   that only support CQP (e.g. Intel i965), and to libx264 if nothing works, instead of failing each start.
 - Live channel audio is decoded separately, so a channel starts at once (silence until the live audio arrives)
@@ -14,16 +13,12 @@
 - Live channel audio goes through a jitter buffer that holds Dispatcharr's large data blocks (often 10 s+ of
   audio each) instead of dropping most of each one, which caused constant skipping. StellarTunerLog track
   changes are delayed by the buffered amount so the overlay stays in step.
-
 - Create / Update Channels no longer reloads the plugin, which was cutting off every playing YuleLog channel.
 - Faster, cleaner shutdown on plugin updates; the restarted server waits for its port instead of failing.
-
 - Channel profiles: choose which Dispatcharr channel profiles show each YuleLog channel (default: all).
   Applied by Create / Update Channels; auto-sync no longer resets them.
-
 - Channel logos: upload one per channel or paste a logo URL; channels without one use the YuleLog logo.
   Logos are copied into `/data/logos/yulelog/` (Dispatcharr refuses loopback logo URLs).
-
 - New built-in videos: a stone fireplace (the default) and a red brick fireplace, cut into seamless loops
   with `tools/make_loop.sh`. Channels set to a retired built-in video switch to the stone fireplace.
 - Video upload page (optional, port 9394, Dispatcharr admin login) for videos of any size or format, plus a
