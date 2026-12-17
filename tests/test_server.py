@@ -142,3 +142,43 @@ def test_upload_page_starts_when_enabled(tmp_path):
     finally:
         stop.set()
         th.join(10)
+
+
+def test_restart_while_streaming(monkeypatch, tmp_path):
+    """A plugin update stops the service and starts a new one on the same port:
+    the old one must stop quickly (Dispatcharr waits 5 s) and free the port."""
+    port = _free_port()
+    settings = {"channel_count": "2", "server_port": port, "x264_preset": "ultrafast", "video_bitrate": 1500,
+                "ch1_audio": "crackle", "ch2_audio": "crackle"}
+    srv = server.YuleLogServer(port, data_dir=str(tmp_path), get_settings=lambda: settings)
+    stop = threading.Event()
+    th = threading.Thread(target=srv.serve, args=(stop,), daemon=True)
+    th.start()
+    time.sleep(1)
+    viewers = [urllib.request.urlopen(f"http://127.0.0.1:{port}/stream/{n}", timeout=60) for n in (1, 2)]
+    for v in viewers:
+        v.read(188 * 100)
+    procs = [info["proc"] for info in srv.active.values()]
+    assert len(procs) == 2
+    t0 = time.monotonic()
+    stop.set()
+    th.join(10)
+    assert not th.is_alive() and time.monotonic() - t0 < 5
+    assert all(p.poll() is not None for p in procs)
+    srv2 = server.YuleLogServer(port, data_dir=str(tmp_path), get_settings=lambda: settings)
+    stop2 = threading.Event()
+    th2 = threading.Thread(target=srv2.serve, args=(stop2,), daemon=True)
+    th2.start()
+    try:
+        for _ in range(50):
+            try:
+                assert urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=1).status == 200
+                break
+            except OSError:
+                time.sleep(0.1)
+        else:
+            raise AssertionError("new server never came up")
+        assert urllib.request.urlopen(f"http://127.0.0.1:{port}/stream/1", timeout=60).read(188 * 100)
+    finally:
+        stop2.set()
+        th2.join(10)

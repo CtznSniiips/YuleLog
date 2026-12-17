@@ -2,6 +2,9 @@
 
 ## 0.2.0 - 2026-12-17
 
+- Create / Update Channels no longer reloads the plugin, which was cutting off every playing YuleLog channel.
+- Faster, cleaner shutdown on plugin updates; the restarted server waits for its port instead of failing.
+
 - Channel profiles: choose which Dispatcharr channel profiles show each YuleLog channel (default: all).
   Applied by Create / Update Channels; auto-sync no longer resets them.
 

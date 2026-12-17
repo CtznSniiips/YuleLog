@@ -360,6 +360,15 @@ class YuleLogServer:
 
     def stop_all(self, reason):
         slots = list(self.active)
+        # signal every worker first so they exit together, then reap them;
+        # Dispatcharr gives the service only a few seconds to stop
+        for slot in slots:
+            proc = (self.active.get(slot) or {}).get("proc")
+            if proc is not None:
+                try:
+                    os.killpg(proc.pid, signal.SIGTERM)
+                except (ProcessLookupError, PermissionError):
+                    pass
         for slot in slots:
             self.stop_slot(slot, reason)
         return len(slots)
@@ -411,7 +420,10 @@ class YuleLogServer:
 
         self._context = copy_context()
         try:
-            for attempt in range(8):
+            # the previous instance may still be letting go of the port after a
+            # plugin update; keep trying for a while rather than failing (which
+            # makes Dispatcharr back off before restarting the service)
+            for attempt in range(60):
                 if stop_event.is_set():
                     return
                 self._server = pywsgi.WSGIServer((self.host, self.port), self.wsgi_app, log=None)
@@ -419,8 +431,10 @@ class YuleLogServer:
                     self._server.start()
                     break
                 except OSError:
-                    if attempt == 7:
+                    if attempt == 59:
                         raise
+                    if attempt == 0:
+                        logger.info("YuleLog waiting for port %s to be free", self.port)
                     gevent.sleep(0.5)
             logger.info("YuleLog stream server listening on %s:%s", self.host, self.port)
             self._start_upload()
@@ -453,15 +467,18 @@ class YuleLogServer:
             self._upload_server = None
 
     def stop(self):
+        # close the listening sockets first so a restarted instance can bind
+        for srv in (self._server, getattr(self, "_upload_server", None)):
+            if srv is not None:
+                try:
+                    srv.close()
+                except Exception:
+                    pass
         self.stop_all("server stopping")
-        if getattr(self, "_upload_server", None):
-            try:
-                self._upload_server.stop()
-            except Exception:
-                pass
-        if self._server:
-            try:
-                self._server.stop()
-            except Exception:
-                pass
+        for srv in (self._server, getattr(self, "_upload_server", None)):
+            if srv is not None:
+                try:
+                    srv.stop(timeout=1)
+                except Exception:
+                    pass
         logger.info("YuleLog stream server stopped")

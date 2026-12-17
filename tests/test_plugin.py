@@ -90,7 +90,7 @@ def test_publish_and_refresh_sequence(monkeypatch, tmp_path):
     settings = {"channel_count": "2", "server_port": 9400}
     result = plugin.run("publish", {}, {"settings": settings, "data_dir": str(tmp_path),
                                         "dispatch_internal_task": dispatch})
-    assert result["status"] == "ok" and result["_dispatcharr"] == {"refresh": "plugin"}
+    assert result["status"] == "ok" and "_dispatcharr" not in result   # no reload: it would cut off live streams
     assert m3u.rows["YuleLog"].file_path.endswith("yulelog.m3u")
     m3u_text = (tmp_path / "yulelog.m3u").read_text()
     assert "http://127.0.0.1:9400/stream/2" in m3u_text
