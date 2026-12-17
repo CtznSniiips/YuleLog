@@ -142,14 +142,21 @@ class _Paced(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "video/mp2t")
         self.end_headers()
-        step = max(188, (len(data) // self.server.seconds // 10) // 188 * 188)
+        burst = getattr(self.server, "burst", 0)
+        if burst:       # like Dispatcharr's proxy: big blocks every few seconds
+            step = (len(data) // self.server.seconds * burst) // 188 * 188
+            pause = burst
+        else:
+            step = max(188, (len(data) // self.server.seconds // 10) // 188 * 188)
+            pause = 0.1
         try:
             for i in range(0, len(data), step):
                 self.wfile.write(data[i:i + step])
-                _t.sleep(0.1)
+                self.wfile.flush()
+                _t.sleep(pause)
         except (BrokenPipeError, ConnectionResetError):
             pass
 
 
-def paced(payload, seconds, delay=0):
-    return serve(_Paced, payload=payload, seconds=seconds, delay=delay)
+def paced(payload, seconds, delay=0, burst=0):
+    return serve(_Paced, payload=payload, seconds=seconds, delay=delay, burst=burst)

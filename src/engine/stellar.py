@@ -153,12 +153,13 @@ class StellarFeed:
     """Polls the feed and publishes the matched station's track to NowPlaying."""
 
     def __init__(self, *, api_key="", feed_url="", channel_name="", override="",
-                 delay_secs=0.0, nowplaying=None, clock=None, label="stellar"):
+                 delay_secs=0.0, nowplaying=None, clock=None, label="stellar", latency=None):
         self.api_key = api_key.strip()
         self.url = feed_url or (API_FEED if self.api_key else FREE_FEED)
         self.channel_name = channel_name
         self.override = override
         self.delay = max(0.0, float(delay_secs or 0))
+        self.latency = latency      # callable: extra seconds YuleLog itself holds the audio back
         self.nowplaying = nowplaying
         self.clock = clock
         self.label = label
@@ -197,7 +198,13 @@ class StellarFeed:
                         log.info("Channel %r matched SiriusXM station %r (ch %s)", self.channel_name,
                                  station.get("name"), station.get("channel_number"))
                     self.station = station
-                    self._pending.append((time.monotonic() + self.delay, station_track(station)))
+                    extra = 0.0
+                    if self.latency is not None:
+                        try:
+                            extra = max(0.0, float(self.latency()))
+                        except Exception:
+                            extra = 0.0
+                    self._pending.append((time.monotonic() + self.delay + extra, station_track(station)))
                 try:
                     interval = max(10, min(60, int(payload.get("poll_interval_seconds") or 30) // 2))
                 except Exception:

@@ -8,6 +8,9 @@
   instead of missing Dispatcharr's 8 s startup timeout.
 - Faster shutdown when Dispatcharr reconnects to a channel.
 - The now-playing overlay defaults to the top left.
+- Live channel audio goes through a jitter buffer that holds Dispatcharr's large data blocks (often 10 s+ of
+  audio each) instead of dropping most of each one, which caused constant skipping. StellarTunerLog track
+  changes are delayed by the buffered amount so the overlay stays in step.
 
 - Create / Update Channels no longer reloads the plugin, which was cutting off every playing YuleLog channel.
 - Faster, cleaner shutdown on plugin updates; the restarted server waits for its port instead of failing.

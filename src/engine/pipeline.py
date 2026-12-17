@@ -307,7 +307,8 @@ class Channel:
             feed = StellarFeed(api_key=meta.get("api_key", ""), feed_url=meta.get("feed_url", ""),
                                channel_name=meta.get("channel_name", ""), override=meta.get("override", ""),
                                delay_secs=meta.get("delay", 0), nowplaying=self.nowplaying,
-                               clock=self.clock).start()
+                               clock=self.clock,
+                               latency=getattr(pcm_source, "buffered_secs", None)).start()
             self.parts.append(feed)
 
         audio_cfg = dict(cfg["audio"])
