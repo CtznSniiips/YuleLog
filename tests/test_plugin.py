@@ -98,7 +98,8 @@ def test_publish_and_refresh_sequence(monkeypatch, tmp_path):
     # playlist done -> auto channel sync switched on -> one more playlist refresh
     outputs.advance(str(tmp_path), dispatch, lambda tid: _Task())
     assert groups["auto"] is True and len(dispatched) == 3
-    assert groups["props"] == {"custom_epg_id": epg.rows["YuleLog"].id}
+    assert groups["props"] == {"custom_epg_id": epg.rows["YuleLog"].id, "channel_numbering_mode": "provider",
+                               "yulelog_numbering": True}
     state = outputs.advance(str(tmp_path), dispatch, lambda tid: _Task())
     assert state["phase"] == "complete"
     # a second publish does not need the extra pass

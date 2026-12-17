@@ -117,3 +117,23 @@ def test_logo_and_restart(running):
     req = urllib.request.Request(f"http://127.0.0.1:{port}/internal/restart", data=b"{}", method="POST",
                                  headers={"Content-Type": "application/json"})
     assert b'"count"' in urllib.request.urlopen(req).read()
+
+
+def test_upload_page_starts_when_enabled(tmp_path):
+    port, uport = _free_port(), _free_port()
+    srv = server.YuleLogServer(port, data_dir=str(tmp_path),
+                               get_settings=lambda: {"upload_enabled": True, "upload_port": uport})
+    stop = threading.Event()
+    th = threading.Thread(target=srv.serve, args=(stop,), daemon=True)
+    th.start()
+    try:
+        for _ in range(50):
+            try:
+                page = urllib.request.urlopen(f"http://127.0.0.1:{uport}/", timeout=1).read()
+                break
+            except OSError:
+                time.sleep(0.1)
+        assert b"YuleLog videos" in page
+    finally:
+        stop.set()
+        th.join(10)

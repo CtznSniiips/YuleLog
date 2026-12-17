@@ -48,10 +48,12 @@ def channel_options():
     return opts
 
 
-def video_options(data_dir):
+def video_options(data_dir, settings=None):
     opts = [{"value": _config.BUILTIN_VIDEO, "label": "YuleLog hearth (built in)"}]
     for name in _config.library_videos(data_dir):
-        opts.append({"value": f"lib:{name}", "label": f"Downloaded: {name}"})
+        opts.append({"value": f"lib:{name}", "label": f"Uploaded: {name}"})
+    for rel in _config.folder_videos(_config.gget(settings or {}, "video_folder")):
+        opts.append({"value": f"dir:{rel}", "label": f"Folder: {rel}"})
     opts += _opts(("channel", "A Dispatcharr channel"), ("custom", "Video file path or URL"),
                   ("image", "Uploaded image"), ("black", "Black screen"))
     return opts
@@ -156,9 +158,20 @@ def _global_fields(settings, data_dir, cat):
 
         {"id": "sec_videos", "label": "Fireplace videos", "type": "section", "collapsed": True},
         {"id": "videos_info", "label": "Video library", "type": "info", "section": "sec_videos",
-         "description": ("Downloaded videos: " + ", ".join(videos)) if videos else
-         "Only the built-in YuleLog hearth is installed. Paste a direct link to a video file you are allowed "
-         "to use (for example a Wikimedia Commons fireplace), then click 'Download Video'."},
+         "description": (f"{len(videos)} uploaded video(s). " if videos else "") +
+         "Add fireplace videos three ways: turn on the upload page below; point 'Video folder' at a folder "
+         "mounted into the Dispatcharr container; or paste a direct link and click 'Download Video'. Then click "
+         "'Reload Video List' so they appear in each channel's Video choices."},
+        {"id": "upload_enabled", "label": "Video upload page", "type": "boolean", "section": "sec_videos",
+         "default": False,
+         "help_text": "Serves a page at http://<dispatcharr-host>:<upload port>/ for uploading videos of any size "
+                      "or format. Sign in with a Dispatcharr admin account. Restart Dispatcharr after turning "
+                      "it on, and publish the port if Dispatcharr runs in Docker with port mappings."},
+        {"id": "upload_port", "label": "Upload page port", "type": "number", "section": "sec_videos",
+         "default": G["upload_port"]},
+        {"id": "video_folder", "label": "Video folder (optional)", "type": "string", "section": "sec_videos",
+         "default": "", "placeholder": "/data/yulelog-videos",
+         "help_text": "A folder inside the Dispatcharr container; its videos (two levels deep) are listed too."},
         {"id": "video_download_url", "label": "Video URL to download", "type": "string",
          "section": "sec_videos", "default": "", "placeholder": "https://upload.wikimedia.org/...webm"},
     ]
@@ -255,7 +268,7 @@ def build_fields(settings, data_dir):
     cat = _catalog.load(data_dir)
     fields = _global_fields(settings, data_dir, cat)
     ch_opts = channel_options()
-    vid_opts = video_options(data_dir)
+    vid_opts = video_options(data_dir, settings)
     pl_opts = _catalog.playlist_options(cat, settings)
     genre_opts = _catalog.genre_options(cat, settings)
     for n in range(1, _config.channel_count(settings) + 1):

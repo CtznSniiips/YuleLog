@@ -46,7 +46,13 @@ GLOBAL_DEFAULTS = {
     "stl_feed_url": "",
     "stl_delay": 0,
     "video_download_url": "",
+    "video_folder": "",
+    "upload_enabled": False,
+    "upload_port": 9394,
 }
+
+VIDEO_EXTS = (".mp4", ".mkv", ".mov", ".webm", ".m4v", ".avi", ".wmv", ".flv", ".mpg", ".mpeg", ".m2ts",
+              ".mts", ".ts", ".ogv", ".3gp", ".vob", ".divx", ".asf", ".gif", ".mxf", ".f4v")
 
 CHANNEL_DEFAULTS = {
     "name": "",
@@ -158,22 +164,51 @@ def ma_ready(settings):
 
 # ---------------------------------------------------------------- videos
 def library_videos(data_dir):
+    """Files in YuleLog's own video folder (downloads and uploads, any format)."""
     vdir = os.path.join(data_dir or "", "videos")
     try:
-        names = sorted(os.listdir(vdir))
+        names = sorted(os.listdir(vdir), key=str.casefold)
     except OSError:
         return []
-    return [n for n in names if n.lower().endswith((".mp4", ".mkv", ".mov", ".webm", ".m4v", ".ts"))
-            and not n.startswith(".")]
+    return [n for n in names if not n.startswith(".") and not n.endswith(".part")
+            and os.path.isfile(os.path.join(vdir, n))]
 
 
-def resolve_video(ch, code_dir, data_dir, port, token):
+def folder_videos(folder, limit=500):
+    """Video files (relative paths) in a user folder, two levels deep."""
+    folder = str(folder or "").strip()
+    if not folder or not os.path.isdir(folder):
+        return []
+    out = []
+    for root, dirs, files in os.walk(folder):
+        depth = os.path.relpath(root, folder).count(os.sep) + (0 if root == folder else 1)
+        dirs[:] = sorted(d for d in dirs if not d.startswith(".")) if depth < 2 else []
+        for f in sorted(files, key=str.casefold):
+            if f.lower().endswith(VIDEO_EXTS) and not f.startswith("."):
+                out.append(os.path.relpath(os.path.join(root, f), folder))
+                if len(out) >= limit:
+                    return out
+    return out
+
+
+def _inside(base, rel):
+    path = os.path.realpath(os.path.join(base, rel))
+    base = os.path.realpath(base)
+    return path if path == base or path.startswith(base + os.sep) else None
+
+
+def resolve_video(ch, code_dir, data_dir, port, token, video_folder=""):
     sel = str(ch["video"] or BUILTIN_VIDEO)
     if sel.startswith("builtin:"):
         path = os.path.join(code_dir, "assets", "videos", os.path.basename(sel[8:]))
         return {"kind": "file", "path": path}
     if sel.startswith("lib:"):
         return {"kind": "file", "path": os.path.join(data_dir, "videos", os.path.basename(sel[4:]))}
+    if sel.startswith("dir:"):
+        path = _inside(video_folder, sel[4:]) if video_folder else None
+        if not path:
+            raise ValueError("the selected video is not in the video folder")
+        return {"kind": "file", "path": path}
     if sel == "channel":
         cid = str(ch["video_channel"] or "")
         if not cid or cid == "_none":
@@ -226,7 +261,8 @@ def build_worker_config(settings, n, *, code_dir, data_dir, port, token, channel
             "preset": str(gget(settings, "x264_preset")),
             "vaapi_device": str(gget(settings, "vaapi_device")),
         },
-        "video": resolve_video(ch, code_dir, data_dir, port, token),
+        "video": resolve_video(ch, code_dir, data_dir, port, token,
+                               str(gget(settings, "video_folder") or "").strip()),
         "overlay": {
             "mode": str(ch["overlay"]),
             "show_secs": _int(ch["overlay_secs"], 15) or 15,

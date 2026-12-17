@@ -28,8 +28,10 @@ Requires **Dispatcharr 0.34.0 or later** (plugin manifest v2).
 3. Open YuleLog's settings, set things up (below), click **Save**, then **Create / Update Channels**.
 
 With "Create Dispatcharr channels automatically" on (the default), Dispatcharr creates one channel per
-YuleLog channel in the **YuleLog** group, with the guide attached. Turn it off to create them yourself from
-the YuleLog streams.
+YuleLog channel in the **YuleLog** group, with the guide attached. Channels take the number set in YuleLog
+(0 means the next free number): YuleLog sets the group's numbering mode to *Provider* once, and a change you
+make later in the group's settings is kept. Turn it off to create the channels yourself from the YuleLog
+streams.
 
 ## Setting up sources
 
@@ -65,8 +67,15 @@ of using the free feed.
 ## Fireplace footage
 
 The built-in hearth is procedurally rendered by `tools/render_hearth.c`, so it ships under YuleLog's MIT
-license. To use real footage, paste a direct video link into *Video URL to download* and click **Download
-Video**; it lands in YuleLog's data folder and appears in every channel's *Video* list.
+license. To use your own videos (any size or format FFmpeg can read), use any of these, then click
+**Reload Video List**:
+
+- **Upload page**: turn on *Video upload page* under *Fireplace videos* and restart Dispatcharr. Open
+  `http://<dispatcharr-host>:9394/`, sign in with a Dispatcharr admin account, and drag videos in. If Dispatcharr
+  runs in Docker with port mappings (not host networking), publish port 9394 as well.
+- **Video folder**: mount a folder into the Dispatcharr container and enter its path; videos up to two
+  folders deep are listed.
+- **Download**: paste a direct video link into *Video URL to download* and click **Download Video**.
 
 Good sources to download from yourself (check each file's license page first):
 
@@ -93,6 +102,8 @@ channel falls back to the CPU encoder.
 - **Playlists list is empty**: fill in the server settings, Save, then **Refresh Music Libraries**.
 - **Music Assistant player never appears**: enable the Squeezelite provider, check that the Dispatcharr host can
   reach port 3483 on the Music Assistant host, or set *SlimProto host* explicitly.
+- **Music Assistant player appears but stays silent**: look for `Music Assistant stream from <host>:<port>` in
+  the log. The Dispatcharr host must also reach Music Assistant's stream port (8097 by default).
 - **Changed the number of channels**: Save, then **Create / Update Channels** (it reloads the settings page).
 
 ## Development

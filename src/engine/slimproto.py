@@ -96,8 +96,9 @@ class _Session:
             head, _, body = bytes(header).partition(b"\r\n\r\n")
             player.send(b"RESP", head + b"\r\n\r\n")
             status = head.split(b"\r\n", 1)[0]
+            log.info("Music Assistant stream from %s:%s: %s", self.host, self.port,
+                     status.decode("latin-1", "replace"))
             if b" 200" not in status and b" 206" not in status:
-                log.warning("stream request returned %s", status.decode("latin-1", "replace"))
                 return
             if self.autostart in (b"2", b"3"):
                 self.cont.wait(5)
@@ -124,7 +125,7 @@ class _Session:
                 player.stat(b"STMd")       # decoder ready for the next track
         except Exception as exc:
             if not self.stop.is_set():
-                log.warning("Music Assistant stream failed: %s", exc)
+                log.warning("Music Assistant stream from %s:%s failed: %s", self.host, self.port, exc)
                 player.stat(b"STMn")
         finally:
             try:

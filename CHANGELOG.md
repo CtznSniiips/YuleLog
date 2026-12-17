@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0 - 2026-12-17
+
+- Video upload page (optional, port 9394, Dispatcharr admin login) for videos of any size or format, plus a
+  *Video folder* setting that lists videos from a mounted folder, and a **Reload Video List** action.
+- Auto-created channels now use the channel number set in YuleLog (the group switches to provider numbering once).
+- Music Assistant: shuffle and repeat are set with their own commands, so playback also starts on servers whose
+  play command has no shuffle option; the log now names the player and the stream address.
+- Tested against a real Music Assistant server (filesystem library, playlist, Squeezelite provider).
+
 ## 0.1.0 - 2026-12-17
 
 First release.

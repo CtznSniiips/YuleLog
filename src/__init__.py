@@ -134,6 +134,11 @@ class Plugin:
             return self._download(settings, data_dir, context)
         if action == "restart_streams":
             return self._restart(settings)
+        if action == "reload_lists":
+            c = _cfg()
+            count = len(c.library_videos(data_dir)) + len(c.folder_videos(c.gget(settings, "video_folder")))
+            return {"status": "ok", "message": f"Found {count} video(s); the channel settings now list them.",
+                    "_dispatcharr": {"refresh": "plugin"}}
         return {"status": "error", "message": f"Unknown action: {action}"}
 
     def stop(self, context):
@@ -208,7 +213,7 @@ class Plugin:
             return {"status": "error", "message": "Enter an http(s) link to a video file first."}
         name = os.path.basename(urllib.parse.unquote(parsed.path)) or "video.mp4"
         name = "".join(ch if ch.isalnum() or ch in " ._-" else "_" for ch in name).strip(" .") or "video.mp4"
-        if not name.lower().endswith((".mp4", ".mkv", ".mov", ".webm", ".m4v", ".ts")):
+        if not name.lower().endswith(_cfg().VIDEO_EXTS):
             name += ".mp4"
         vdir = os.path.join(data_dir, "videos")
         os.makedirs(vdir, exist_ok=True)
@@ -239,5 +244,5 @@ class Plugin:
             except OSError:
                 pass
             return {"status": "error", "message": f"Download failed: {exc}"}
-        return {"status": "ok", "message": f"Saved {name}. Pick 'Downloaded: {name}' as a channel's video.",
+        return {"status": "ok", "message": f"Saved {name}. Pick 'Uploaded: {name}' as a channel's video.",
                 "_dispatcharr": {"refresh": "plugin"}}

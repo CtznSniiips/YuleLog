@@ -35,4 +35,4 @@ def test_catalog_options_feed_multiselects(tmp_path):
     built = {f["id"]: f for f in fields.build_fields({"subsonic_label": "Navi"}, str(tmp_path))}
     labels = [o["label"] for o in built["ch1_playlists"]["options"]]
     assert labels == ["Navi · Christmas", "Music Assistant · Holiday Mix"]
-    assert {"value": "lib:log.webm", "label": "Downloaded: log.webm"} in built["ch1_video"]["options"]
+    assert {"value": "lib:log.webm", "label": "Uploaded: log.webm"} in built["ch1_video"]["options"]

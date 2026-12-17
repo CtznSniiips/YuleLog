@@ -171,12 +171,15 @@ class MusicAssistantSource:
         if not uris:
             log.warning("Nothing to play: the Music Assistant selection is empty")
             return
-        self.client.call("player_queues/play_media", queue_id=self.player_id, media=uris,
-                         option="replace", shuffle=bool(self.shuffle))
-        try:
-            self.client.call("player_queues/repeat", queue_id=self.player_id, repeat_mode="all")
-        except Exception:
-            pass
+        # shuffle and repeat are separate commands so this works on older servers too,
+        # whose play_media has no shuffle argument
+        for command, args in (("player_queues/shuffle", {"shuffle_enabled": bool(self.shuffle)}),
+                              ("player_queues/repeat", {"repeat_mode": "all"})):
+            try:
+                self.client.call(command, queue_id=self.player_id, **args)
+            except Exception as exc:
+                log.debug("%s failed: %s", command, exc)
+        self.client.call("player_queues/play_media", queue_id=self.player_id, media=uris, option="replace")
         log.info("Started %s Music Assistant item(s) on %r", len(uris), self.player_name)
 
     def _control(self):
@@ -188,6 +191,7 @@ class MusicAssistantSource:
                     found = self.client.find_player(self.mac, self.player_name)
                     if found:
                         self.player_id = found["player_id"]
+                        log.info("Music Assistant player %r is %s", self.player_name, self.player_id)
                 except Exception as exc:
                     log.warning("Music Assistant API error: %s", exc)
             if self.player_id is None:
@@ -201,7 +205,7 @@ class MusicAssistantSource:
         try:
             self._start_playback()
         except Exception as exc:
-            log.warning("Could not start Music Assistant playback: %s", exc)
+            log.warning("Could not start Music Assistant playback on %s: %s", self.player_id, exc)
         last = None
         while not self._stop.wait(2.0):
             try:

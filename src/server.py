@@ -409,6 +409,7 @@ class YuleLogServer:
                         raise
                     gevent.sleep(0.5)
             logger.info("YuleLog stream server listening on %s:%s", self.host, self.port)
+            self._start_upload()
             while not stop_event.is_set():
                 if on_tick:
                     on_tick()
@@ -416,8 +417,34 @@ class YuleLogServer:
         finally:
             self.stop()
 
+    def _start_upload(self):
+        from gevent import pywsgi
+
+        settings = self.get_settings() or {}
+        if not _config._bool(_config.gget(settings, "upload_enabled")):
+            return
+        port = _config._int(_config.gget(settings, "upload_port"), 9394) or 9394
+        from .upload import UploadApp
+        app = UploadApp(self.data_dir)
+        ctx = self._context
+
+        def wsgi(environ, start_response):
+            return ctx.copy().run(app, environ, start_response)
+        try:
+            self._upload_server = pywsgi.WSGIServer(("0.0.0.0", port), wsgi, log=None)
+            self._upload_server.start()
+            logger.info("YuleLog video upload page on port %s", port)
+        except OSError as exc:
+            logger.warning("YuleLog upload page could not listen on port %s: %s", port, exc)
+            self._upload_server = None
+
     def stop(self):
         self.stop_all("server stopping")
+        if getattr(self, "_upload_server", None):
+            try:
+                self._upload_server.stop()
+            except Exception:
+                pass
         if self._server:
             try:
                 self._server.stop()

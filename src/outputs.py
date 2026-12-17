@@ -110,16 +110,24 @@ def publish(settings, data_dir, dispatch_internal):
 
 
 def _enable_auto_sync(account_id, source_id=None):
-    """Turn on auto channel sync for YuleLog's group and point it at YuleLog's
-    guide. Returns True when something changed (a second refresh is needed)."""
+    """Turn on auto channel sync for YuleLog's group, point it at YuleLog's guide,
+    and number channels from the playlist's tvg-chno (YuleLog's channel number
+    setting). Returns True when something changed (a second refresh is needed)."""
     from apps.channels.models import ChannelGroupM3UAccount
 
     changed = False
     for row in ChannelGroupM3UAccount.objects.filter(m3u_account_id=account_id):
-        props = dict(row.custom_properties or {})
+        before = dict(row.custom_properties or {})
+        props = dict(before)
         if source_id and not props.get("custom_epg_id"):
             props["custom_epg_id"] = source_id
-        if not row.auto_channel_sync or props != (row.custom_properties or {}) or not row.enabled:
+        if not props.get("yulelog_numbering"):
+            # "provider" mode uses each stream's tvg-chno and falls back to the
+            # next free number for channels left at 0. Set once, so a later change
+            # made in Dispatcharr's group settings is kept.
+            props["channel_numbering_mode"] = "provider"
+            props["yulelog_numbering"] = True
+        if not row.auto_channel_sync or props != before or not row.enabled:
             row.auto_channel_sync = True
             row.enabled = True
             row.custom_properties = props

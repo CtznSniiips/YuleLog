@@ -112,3 +112,15 @@ def test_m3u_and_xmltv():
     root = ET.fromstring(outputs.build_xmltv(s, 9393))
     assert [ch.get("id") for ch in root.findall("channel")] == ["yulelog-1", "yulelog-2"]
     assert len(root.findall("programme")) == 2 * 42
+
+
+def test_video_folder(tmp_path):
+    (tmp_path / "fire").mkdir()
+    (tmp_path / "fire" / "log.mkv").write_bytes(b"x")
+    (tmp_path / "top.AVI").write_bytes(b"x")
+    (tmp_path / "notes.txt").write_bytes(b"x")
+    assert sorted(c.folder_videos(str(tmp_path))) == ["fire/log.mkv", "top.AVI"]
+    s = base(video_folder=str(tmp_path), ch1_video="dir:fire/log.mkv")
+    assert build(s)["video"] == {"kind": "file", "path": str(tmp_path / "fire" / "log.mkv")}
+    with pytest.raises(ValueError):
+        build(base(video_folder=str(tmp_path), ch1_video="dir:../../etc/passwd"))

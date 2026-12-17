@@ -119,7 +119,8 @@ def test_music_assistant_channel(tmp_path):
     commands = [c for c, _ in ma.calls]
     assert "player_queues/play_media" in commands, log
     play = dict(ma.calls)["player_queues/play_media"]
-    assert play["media"] == ["library://playlist/1"] and play["option"] == "replace" and play["shuffle"] is True
+    assert play["media"] == ["library://playlist/1"] and play["option"] == "replace"
+    assert dict(ma.calls)["player_queues/shuffle"]["shuffle_enabled"] is True
     assert ma.player_name == "YuleLog · MA Test"
     pcm = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(out), "-vn", "-ac", "1", "-ar", "8000",
                           "-f", "s16le", "-"], capture_output=True).stdout
