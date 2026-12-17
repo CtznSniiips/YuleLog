@@ -1,0 +1,354 @@
+"""Settings model: defaults, per-channel views, and the worker config.
+
+Pure Python (no Django) so it can be unit tested. Field ids:
+
+* global settings use plain ids (``subsonic_url``, ``output_resolution`` ...)
+* channel settings are ``ch{n}_{key}`` for n = 1..MAX_CHANNELS
+"""
+
+import os
+import re
+import urllib.parse
+
+MAX_CHANNELS = 8
+DEFAULT_PORT = 9393
+BUILTIN_VIDEO = "builtin:yulelog_hearth.mp4"
+M3U_ACCOUNT_NAME = "YuleLog"
+EPG_SOURCE_NAME = "YuleLog"
+
+RESOLUTIONS = {"720p": (1280, 720), "1080p": (1920, 1080)}
+CRACKLE_LEVELS = {"off": 0.0, "soft": 0.15, "medium": 0.3, "loud": 0.6}
+
+GLOBAL_DEFAULTS = {
+    "channel_count": "1",
+    "output_resolution": "1080p",
+    "output_fps": "30",
+    "video_bitrate": 4500,
+    "audio_bitrate": "192",
+    "video_encoder": "libx264",
+    "x264_preset": "veryfast",
+    "vaapi_device": "/dev/dri/renderD128",
+    "server_port": DEFAULT_PORT,
+    "auto_channels": True,
+    "subsonic_url": "",
+    "subsonic_username": "",
+    "subsonic_password": "",
+    "subsonic_label": "Navidrome",
+    "subsonic_legacy_auth": False,
+    "subsonic_scrobble": False,
+    "subsonic_max_bitrate": 0,
+    "ma_url": "",
+    "ma_token": "",
+    "ma_slimproto_host": "",
+    "ma_slimproto_port": 3483,
+    "ma_follow_volume": False,
+    "stl_api_key": "",
+    "stl_feed_url": "",
+    "stl_delay": 0,
+    "video_download_url": "",
+}
+
+CHANNEL_DEFAULTS = {
+    "name": "",
+    "number": 0,
+    "video": BUILTIN_VIDEO,
+    "video_channel": "_none",
+    "video_custom": "",
+    "video_image": "",
+    "audio": "crackle",
+    "audio_channel": "_none",
+    "music_mode": "random",
+    "playlists": [],
+    "genres": [],
+    "ma_uris": "",
+    "ma_start": "resume",
+    "min_rating": "0",
+    "year_from": 0,
+    "year_to": 0,
+    "shuffle": True,
+    "crossfade": 0,
+    "crackle": "soft",
+    "overlay": "track",
+    "overlay_secs": 15,
+    "overlay_repeat": 0,
+    "overlay_position": "bottom_left",
+    "overlay_size": "medium",
+    "overlay_art": True,
+    "sxm": "auto",
+    "sxm_station": "",
+    "sxm_delay": "",
+}
+
+
+def ckey(n, key):
+    return f"ch{n}_{key}"
+
+
+def _int(v, default=0):
+    try:
+        return int(float(v))
+    except (TypeError, ValueError):
+        return default
+
+
+def _bool(v, default=False):
+    if isinstance(v, bool):
+        return v
+    if v is None or v == "":
+        return default
+    return str(v).strip().lower() in ("1", "true", "yes", "on")
+
+
+def _list(v):
+    if isinstance(v, (list, tuple)):
+        return [str(x) for x in v if x not in (None, "")]
+    if isinstance(v, str) and v.strip():
+        return [s.strip() for s in v.split(",") if s.strip()]
+    return []
+
+
+def gget(settings, key):
+    v = (settings or {}).get(key)
+    return GLOBAL_DEFAULTS[key] if v is None else v
+
+
+def channel_count(settings):
+    return max(1, min(MAX_CHANNELS, _int(gget(settings, "channel_count"), 1)))
+
+
+def channel(settings, n):
+    """Settings for channel n with defaults applied."""
+    s = settings or {}
+    out = {}
+    for key, default in CHANNEL_DEFAULTS.items():
+        v = s.get(ckey(n, key))
+        out[key] = default if v is None else v
+    if not str(out["name"]).strip():
+        out["name"] = "YuleLog" if n == 1 else f"YuleLog {n}"
+    return out
+
+
+def mac_for_slot(n):
+    """Stable, locally administered MAC for a channel's Music Assistant player
+    (must match engine.slimproto.mac_for_slot)."""
+    return "02:79:6c:%02x:%02x:%02x" % (0x67, (n >> 8) & 0xFF, n & 0xFF)
+
+
+def tvg_id(n):
+    return f"yulelog-{n}"
+
+
+def ma_slim_host(settings):
+    host = str(gget(settings, "ma_slimproto_host") or "").strip()
+    if host:
+        return host
+    try:
+        return urllib.parse.urlsplit(str(gget(settings, "ma_url"))).hostname or ""
+    except ValueError:
+        return ""
+
+
+def subsonic_ready(settings):
+    return bool(str(gget(settings, "subsonic_url")).strip() and str(gget(settings, "subsonic_username")).strip())
+
+
+def ma_ready(settings):
+    return bool(str(gget(settings, "ma_url")).strip())
+
+
+# ---------------------------------------------------------------- videos
+def library_videos(data_dir):
+    vdir = os.path.join(data_dir or "", "videos")
+    try:
+        names = sorted(os.listdir(vdir))
+    except OSError:
+        return []
+    return [n for n in names if n.lower().endswith((".mp4", ".mkv", ".mov", ".webm", ".m4v", ".ts"))
+            and not n.startswith(".")]
+
+
+def resolve_video(ch, code_dir, data_dir, port, token):
+    sel = str(ch["video"] or BUILTIN_VIDEO)
+    if sel.startswith("builtin:"):
+        path = os.path.join(code_dir, "assets", "videos", os.path.basename(sel[8:]))
+        return {"kind": "file", "path": path}
+    if sel.startswith("lib:"):
+        return {"kind": "file", "path": os.path.join(data_dir, "videos", os.path.basename(sel[4:]))}
+    if sel == "channel":
+        cid = str(ch["video_channel"] or "")
+        if not cid or cid == "_none":
+            raise ValueError("pick the channel to use as video")
+        return {"kind": "live", "url": realsrc_url(port, cid, token), "channel_id": cid}
+    if sel == "custom":
+        value = str(ch["video_custom"] or "").strip()
+        if not value:
+            raise ValueError("enter a video file path or URL")
+        parsed = urllib.parse.urlsplit(value)
+        is_url = parsed.scheme in ("http", "https", "rtmp", "rtsp", "udp", "srt")
+        if is_url and not parsed.path.lower().endswith((".mp4", ".mkv", ".mov", ".webm", ".m4v", ".gif")):
+            return {"kind": "live", "url": value}
+        return {"kind": "file", "path": value}
+    if sel == "image":
+        path = str(ch["video_image"] or "").strip()
+        if not path:
+            raise ValueError("upload a background image")
+        return {"kind": "image", "path": path}
+    return {"kind": "black"}
+
+
+def realsrc_url(port, channel_id, token):
+    return f"http://127.0.0.1:{port}/internal/realsrc/{channel_id}?worker={token}"
+
+
+def _split_ids(values, prefix):
+    return [v[len(prefix):] for v in _list(values) if v.startswith(prefix)]
+
+
+def build_worker_config(settings, n, *, code_dir, data_dir, port, token, channel_names=None):
+    """Return the JSON-serialisable config the stream worker runs from.
+
+    ``channel_names`` maps Dispatcharr channel id -> name (used for SiriusXM
+    matching). Raises ValueError with a user-facing reason when the channel
+    cannot be built.
+    """
+    ch = channel(settings, n)
+    channel_names = channel_names or {}
+    w, h = RESOLUTIONS.get(str(gget(settings, "output_resolution")), RESOLUTIONS["1080p"])
+    cfg = {
+        "slot": n,
+        "name": ch["name"],
+        "output": {
+            "width": w, "height": h,
+            "fps": _int(gget(settings, "output_fps"), 30) or 30,
+            "video_kbps": max(500, _int(gget(settings, "video_bitrate"), 4500)),
+            "audio_kbps": _int(gget(settings, "audio_bitrate"), 192) or 192,
+            "encoder": str(gget(settings, "video_encoder")),
+            "preset": str(gget(settings, "x264_preset")),
+            "vaapi_device": str(gget(settings, "vaapi_device")),
+        },
+        "video": resolve_video(ch, code_dir, data_dir, port, token),
+        "overlay": {
+            "mode": str(ch["overlay"]),
+            "show_secs": _int(ch["overlay_secs"], 15) or 15,
+            "repeat_mins": _int(ch["overlay_repeat"], 0),
+            "position": str(ch["overlay_position"]),
+            "size": str(ch["overlay_size"]),
+            "art": _bool(ch["overlay_art"], True),
+            "progress": True,
+        },
+    }
+    crackle = CRACKLE_LEVELS.get(str(ch["crackle"]), 0.0)
+    crackle_path = os.path.join(code_dir, "assets", "audio", "crackle.m4a")
+    cfg["crackle"] = {"path": crackle_path, "volume": crackle}
+
+    audio = str(ch["audio"])
+    mode = str(ch["music_mode"])
+    if audio == "subsonic":
+        if not subsonic_ready(settings):
+            raise ValueError("Subsonic server settings are incomplete")
+        cfg["audio"] = {"kind": "subsonic", "subsonic": {
+            "url": str(gget(settings, "subsonic_url")).strip(),
+            "username": str(gget(settings, "subsonic_username")).strip(),
+            "password": str(gget(settings, "subsonic_password")),
+            "legacy_auth": _bool(gget(settings, "subsonic_legacy_auth")),
+            "label": str(gget(settings, "subsonic_label") or "Subsonic"),
+            "scrobble": _bool(gget(settings, "subsonic_scrobble")),
+            "max_bitrate": _int(gget(settings, "subsonic_max_bitrate")),
+            "mode": {"favorites": "starred", "uris": "random"}.get(mode, mode),
+            "playlists": _split_ids(ch["playlists"], "subsonic:"),
+            "genres": _split_ids(ch["genres"], "subsonic:"),
+            "min_rating": _int(ch["min_rating"]),
+            "year_from": _int(ch["year_from"]),
+            "year_to": _int(ch["year_to"]),
+            "shuffle": _bool(ch["shuffle"], True),
+            "crossfade": max(0, min(12, _int(ch["crossfade"]))),
+        }}
+    elif audio == "ma":
+        if not ma_ready(settings):
+            raise ValueError("Music Assistant server settings are incomplete")
+        uris = []
+        if mode == "playlists":
+            uris = _split_ids(ch["playlists"], "ma:")
+        elif mode == "genres":
+            uris = _split_ids(ch["genres"], "ma:")
+        extra = [u.strip() for u in re.split(r"[\r\n,]+", str(ch["ma_uris"] or "")) if u.strip()]
+        if mode == "uris" or extra:
+            uris += extra
+        cfg["audio"] = {"kind": "ma", "ma": {
+            "url": str(gget(settings, "ma_url")).strip(),
+            "token": str(gget(settings, "ma_token")).strip(),
+            "slim_host": ma_slim_host(settings),
+            "slim_port": _int(gget(settings, "ma_slimproto_port"), 3483) or 3483,
+            "mac": mac_for_slot(n),
+            "player_name": f"YuleLog · {ch['name']}" if ch["name"] != "YuleLog" else "YuleLog",
+            "start_mode": str(ch["ma_start"]),
+            "uris": uris,
+            "favorites": mode == "favorites",
+            "shuffle": _bool(ch["shuffle"], True),
+            "follow_volume": _bool(gget(settings, "ma_follow_volume")),
+        }}
+    elif audio in ("channel", "video"):
+        video = cfg["video"]
+        if audio == "channel":
+            cid = str(ch["audio_channel"] or "")
+            if not cid or cid == "_none":
+                raise ValueError("pick the channel to take audio from")
+        else:
+            cid = video.get("channel_id")
+        if audio == "video" and video["kind"] in ("image", "black"):
+            cfg["audio"] = {"kind": "none"}
+        elif audio == "video" or (video.get("kind") == "live" and video.get("channel_id") == cid):
+            cfg["audio"] = {"kind": "video"}
+        else:
+            cfg["audio"] = {"kind": "live", "url": realsrc_url(port, cid, token)}
+        if cid and str(ch["sxm"]) != "off":
+            delay = ch["sxm_delay"]
+            cfg["metadata"] = {
+                "kind": "stellar",
+                "api_key": str(gget(settings, "stl_api_key") or "").strip(),
+                "feed_url": str(gget(settings, "stl_feed_url") or "").strip(),
+                "channel_name": channel_names.get(str(cid), ""),
+                "override": str(ch["sxm_station"] or "").strip(),
+                "delay": _int(gget(settings, "stl_delay")) if delay in ("", None) else _int(delay),
+            }
+    elif audio == "crackle":
+        cfg["audio"] = {"kind": "crackle"}
+        cfg["crackle"]["volume"] = 1.0
+    else:
+        cfg["audio"] = {"kind": "none"}
+    if cfg["audio"]["kind"] in ("crackle", "none", "video") and not cfg.get("metadata"):
+        cfg["overlay"]["mode"] = "off"
+    return cfg
+
+
+def m3u_content(settings, port, logo_url=None):
+    lines = ["#EXTM3U"]
+    for n in range(1, channel_count(settings) + 1):
+        ch = channel(settings, n)
+        name = str(ch["name"]).replace('"', "'").replace(",", " ")
+        attrs = [f'tvg-id="{tvg_id(n)}"', f'tvg-name="{name}"', 'group-title="YuleLog"']
+        number = _int(ch["number"])
+        if number > 0:
+            attrs.append(f'tvg-chno="{number}"')
+        if logo_url:
+            attrs.append(f'tvg-logo="{logo_url}"')
+        lines.append(f"#EXTINF:-1 {' '.join(attrs)},{name}")
+        lines.append(f"http://127.0.0.1:{port}/stream/{n}")
+    return "\n".join(lines) + "\n"
+
+
+def describe_channel(settings, n):
+    """One line for the EPG description."""
+    ch = channel(settings, n)
+    audio = {
+        "subsonic": f"music from {gget(settings, 'subsonic_label') or 'Subsonic'}",
+        "ma": "music from Music Assistant",
+        "channel": "audio from another channel",
+        "video": "its own sound",
+        "crackle": "a crackling fire",
+        "none": "no sound",
+    }.get(str(ch["audio"]), "music")
+    video = "The YuleLog hearth" if str(ch["video"]).startswith("builtin:") else "A cozy fire"
+    if str(ch["video"]) == "channel":
+        video = "A live channel"
+    return f"{video} with {audio}."

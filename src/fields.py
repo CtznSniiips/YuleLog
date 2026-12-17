@@ -1,0 +1,263 @@
+"""Settings page fields (built at discovery time by Plugin.get_fields)."""
+
+import logging
+
+from . import catalog as _catalog
+from . import config as _config
+from . import outputs as _outputs
+
+logger = logging.getLogger(__name__)
+
+C = _config.CHANNEL_DEFAULTS
+G = _config.GLOBAL_DEFAULTS
+
+
+def _opts(*pairs):
+    return [{"value": v, "label": label} for v, label in pairs]
+
+
+def _yulelog_channel_ids():
+    try:
+        from apps.channels.models import Channel
+        from apps.m3u.models import M3UAccount
+        acct = M3UAccount.objects.filter(name=_config.M3U_ACCOUNT_NAME).first()
+        if not acct:
+            return set()
+        return set(Channel.objects.filter(streams__m3u_account=acct).values_list("id", flat=True).distinct())
+    except Exception:
+        return set()
+
+
+def channel_options():
+    """Dispatcharr channels (with streams), excluding YuleLog's own outputs."""
+    opts = [{"value": "_none", "label": "Select a channel"}]
+    try:
+        from django.db.models import Count
+        from apps.channels.models import Channel
+        own = _yulelog_channel_ids()
+        rows = (Channel.objects.annotate(n_streams=Count("streams")).filter(n_streams__gt=0)
+                .order_by("channel_number", "name").values("id", "name", "channel_number"))
+        for ch in rows:
+            if ch["id"] in own:
+                continue
+            num = ch["channel_number"]
+            num = (int(num) if float(num).is_integer() else num) if num is not None else ""
+            opts.append({"value": str(ch["id"]), "label": f"{num} - {ch['name']}".strip(" -")})
+    except Exception as exc:
+        logger.debug("channel list unavailable: %s", exc)
+    return opts
+
+
+def video_options(data_dir):
+    opts = [{"value": _config.BUILTIN_VIDEO, "label": "YuleLog hearth (built in)"}]
+    for name in _config.library_videos(data_dir):
+        opts.append({"value": f"lib:{name}", "label": f"Downloaded: {name}"})
+    opts += _opts(("channel", "A Dispatcharr channel"), ("custom", "Video file path or URL"),
+                  ("image", "Uploaded image"), ("black", "Black screen"))
+    return opts
+
+
+def _global_fields(settings, data_dir, cat):
+    status = [_outputs.status_line(data_dir)] if data_dir else []
+    status += _catalog.status_lines(cat, settings)
+    videos = _config.library_videos(data_dir)
+    intro = (
+        "Each YuleLog channel combines a video (the built-in fireplace, your own video, an image, or "
+        "another channel) with audio (your music library, another channel's audio, or a crackling fire). "
+        "After changing settings, click Save, then 'Create / Update Channels'."
+    )
+    fields = [
+        {"id": "intro", "label": "YuleLog", "type": "info", "description": intro},
+    ]
+    if status:
+        fields.append({"id": "status", "label": "Status", "type": "info", "description": "\n".join(status)})
+
+    fields += [
+        {"id": "sec_output", "label": "Channels & output", "type": "section"},
+        {"id": "channel_count", "label": "Number of YuleLog channels", "type": "select", "section": "sec_output",
+         "default": G["channel_count"],
+         "options": _opts(*[(str(i), str(i)) for i in range(1, _config.MAX_CHANNELS + 1)]),
+         "help_text": "Save and reload the plugin page to show the settings for added channels."},
+        {"id": "auto_channels", "label": "Create Dispatcharr channels automatically", "type": "boolean",
+         "section": "sec_output", "default": True,
+         "help_text": "Turns on auto channel sync for the YuleLog group. Off: create channels from the "
+                      "YuleLog streams yourself."},
+        {"id": "output_resolution", "label": "Resolution", "type": "select", "section": "sec_output",
+         "default": G["output_resolution"], "options": _opts(("720p", "720p"), ("1080p", "1080p"))},
+        {"id": "output_fps", "label": "Frame rate", "type": "select", "section": "sec_output",
+         "default": G["output_fps"], "options": _opts(("24", "24"), ("25", "25"), ("30", "30"))},
+        {"id": "video_bitrate", "label": "Video bitrate (kbps)", "type": "number", "section": "sec_output",
+         "default": G["video_bitrate"], "help_text": "4500 suits 1080p fireplaces; 2500 for 720p."},
+        {"id": "audio_bitrate", "label": "Audio bitrate (kbps)", "type": "select", "section": "sec_output",
+         "default": G["audio_bitrate"], "options": _opts(("128", "128"), ("192", "192"), ("256", "256"))},
+        {"id": "video_encoder", "label": "Video encoder", "type": "select", "section": "sec_output",
+         "default": G["video_encoder"],
+         "options": _opts(("libx264", "CPU (libx264)"), ("h264_nvenc", "NVIDIA NVENC"),
+                          ("h264_qsv", "Intel Quick Sync"), ("h264_vaapi", "VAAPI (Intel/AMD)")),
+         "help_text": "Hardware encoders fall back to CPU automatically if they fail to start."},
+        {"id": "x264_preset", "label": "CPU encoder preset", "type": "select", "section": "sec_output",
+         "default": G["x264_preset"],
+         "options": _opts(("ultrafast", "ultrafast"), ("superfast", "superfast"), ("veryfast", "veryfast"),
+                          ("faster", "faster"), ("fast", "fast"))},
+        {"id": "vaapi_device", "label": "VAAPI device", "type": "string", "section": "sec_output",
+         "default": G["vaapi_device"]},
+        {"id": "server_port", "label": "Internal stream port", "type": "number", "section": "sec_output",
+         "default": G["server_port"],
+         "help_text": "Loopback-only port the YuleLog streams are served on. Restart Dispatcharr after changing it, "
+                      "then run 'Create / Update Channels'."},
+
+        {"id": "sec_subsonic", "label": "Navidrome / Subsonic", "type": "section", "collapsed": True},
+        {"id": "subsonic_url", "label": "Server URL", "type": "string", "section": "sec_subsonic",
+         "default": "", "placeholder": "http://navidrome:4533"},
+        {"id": "subsonic_username", "label": "Username", "type": "string", "section": "sec_subsonic", "default": ""},
+        {"id": "subsonic_password", "label": "Password", "type": "string", "input_type": "password",
+         "section": "sec_subsonic", "default": ""},
+        {"id": "subsonic_label", "label": "Name shown on screen", "type": "string", "section": "sec_subsonic",
+         "default": G["subsonic_label"]},
+        {"id": "subsonic_legacy_auth", "label": "Use legacy password auth", "type": "boolean",
+         "section": "sec_subsonic", "default": False,
+         "help_text": "Only for servers that reject token auth (e.g. some LDAP setups)."},
+        {"id": "subsonic_scrobble", "label": "Scrobble plays", "type": "boolean", "section": "sec_subsonic",
+         "default": False, "help_text": "Report played tracks to the server (now playing, play counts)."},
+        {"id": "subsonic_max_bitrate", "label": "Max bitrate (kbps, 0 = original)", "type": "number",
+         "section": "sec_subsonic", "default": 0},
+
+        {"id": "sec_ma", "label": "Music Assistant", "type": "section", "collapsed": True},
+        {"id": "ma_info", "label": "How it works", "type": "info", "section": "sec_ma",
+         "description": "Each Music Assistant channel joins Music Assistant as a Squeezelite player named "
+                        "'YuleLog · <channel>' while someone watches it, so you can also control it from the "
+                        "Music Assistant app. Enable the Squeezelite player provider in Music Assistant."},
+        {"id": "ma_url", "label": "Server URL", "type": "string", "section": "sec_ma", "default": "",
+         "placeholder": "http://music-assistant:8095"},
+        {"id": "ma_token", "label": "Long-lived access token", "type": "string", "input_type": "password",
+         "section": "sec_ma", "default": "",
+         "help_text": "Create one in Music Assistant under Settings > Profile."},
+        {"id": "ma_slimproto_host", "label": "SlimProto host (optional)", "type": "string", "section": "sec_ma",
+         "default": "", "help_text": "Defaults to the host of the server URL."},
+        {"id": "ma_slimproto_port", "label": "SlimProto port", "type": "number", "section": "sec_ma",
+         "default": G["ma_slimproto_port"]},
+
+        {"id": "ma_follow_volume", "label": "Follow Music Assistant's volume", "type": "boolean",
+         "section": "sec_ma", "default": False,
+         "help_text": "Off: YuleLog plays at full level and you use the TV's volume."},
+
+        {"id": "sec_sxm", "label": "SiriusXM now playing (StellarTunerLog)", "type": "section", "collapsed": True},
+        {"id": "sxm_info", "label": "About", "type": "info", "section": "sec_sxm",
+         "description": "When a channel's audio comes from a Dispatcharr channel whose name matches a SiriusXM "
+                        "station, the overlay shows what is playing, using StellarTunerLog's free feed. "
+                        "StellarTunerLog is an independent, fan-operated service."},
+        {"id": "stl_api_key", "label": "API key (optional)", "type": "string", "input_type": "password",
+         "section": "sec_sxm", "default": "",
+         "help_text": "Leave blank to use the free community feed."},
+        {"id": "stl_delay", "label": "Default metadata delay (seconds)", "type": "number", "section": "sec_sxm",
+         "default": 0, "help_text": "Delay track changes to match a stream that runs behind live."},
+        {"id": "stl_feed_url", "label": "Feed URL override", "type": "string", "section": "sec_sxm",
+         "default": "", "help_text": "Advanced. Leave blank."},
+
+        {"id": "sec_videos", "label": "Fireplace videos", "type": "section", "collapsed": True},
+        {"id": "videos_info", "label": "Video library", "type": "info", "section": "sec_videos",
+         "description": ("Downloaded videos: " + ", ".join(videos)) if videos else
+         "Only the built-in YuleLog hearth is installed. Paste a direct link to a video file you are allowed "
+         "to use (for example a Wikimedia Commons fireplace), then click 'Download Video'."},
+        {"id": "video_download_url", "label": "Video URL to download", "type": "string",
+         "section": "sec_videos", "default": "", "placeholder": "https://upload.wikimedia.org/...webm"},
+    ]
+    return fields
+
+
+def _channel_fields(n, settings, ch_opts, vid_opts, pl_opts, genre_opts):
+    k = lambda key: _config.ckey(n, key)  # noqa: E731
+    sec = f"sec_ch{n}"
+    name = _config.channel(settings, n)["name"]
+    f = [
+        {"id": sec, "label": f"Channel {n}: {name}", "type": "section", "collapsed": n > 1},
+        {"id": k("name"), "label": "Channel name", "type": "string", "section": sec,
+         "default": "YuleLog" if n == 1 else f"YuleLog {n}"},
+        {"id": k("number"), "label": "Channel number (0 = let Dispatcharr decide)", "type": "number",
+         "section": sec, "default": 0},
+        {"id": k("video"), "label": "Video", "type": "select", "section": sec, "default": C["video"],
+         "options": vid_opts},
+        {"id": k("video_channel"), "label": "Video channel", "type": "select", "section": sec,
+         "default": "_none", "options": ch_opts, "help_text": "Used when Video is 'A Dispatcharr channel'."},
+        {"id": k("video_custom"), "label": "Video file path or URL", "type": "string", "section": sec,
+         "default": "", "help_text": "Used when Video is 'Video file path or URL'. Files loop; live URLs play as-is."},
+        {"id": k("video_image"), "label": "Background image", "type": "file", "section": sec,
+         "accept": ".png,.jpg,.jpeg,.webp", "max_size": 20 * 1024 * 1024,
+         "help_text": "Used when Video is 'Uploaded image'."},
+        {"id": k("audio"), "label": "Audio", "type": "select", "section": sec, "default": C["audio"],
+         "options": _opts(("subsonic", "Navidrome / Subsonic"), ("ma", "Music Assistant"),
+                          ("channel", "Another Dispatcharr channel"), ("video", "The video's own sound"),
+                          ("crackle", "Crackling fire only"), ("none", "No sound"))},
+        {"id": k("audio_channel"), "label": "Audio channel", "type": "select", "section": sec,
+         "default": "_none", "options": ch_opts,
+         "help_text": "Used when Audio is 'Another Dispatcharr channel'."},
+        {"id": k("crackle"), "label": "Fire crackle under the audio", "type": "select", "section": sec,
+         "default": C["crackle"],
+         "options": _opts(("off", "Off"), ("soft", "Soft"), ("medium", "Medium"), ("loud", "Loud"))},
+        {"id": k("music_mode"), "label": "Music to play", "type": "select", "section": sec,
+         "default": C["music_mode"],
+         "options": _opts(("random", "Whole library, random"), ("playlists", "Selected playlists"),
+                          ("genres", "Selected genres"), ("favorites", "Favorites / starred"),
+                          ("uris", "Music Assistant items listed below"))},
+        {"id": k("playlists"), "label": "Playlists", "type": "multiselect", "section": sec, "default": [],
+         "options": pl_opts,
+         "help_text": "Empty? Fill in your music server and run 'Refresh Music Libraries'."},
+        {"id": k("genres"), "label": "Genres", "type": "multiselect", "section": sec, "default": [],
+         "options": genre_opts},
+        {"id": k("min_rating"), "label": "Minimum rating (Subsonic)", "type": "select", "section": sec,
+         "default": C["min_rating"],
+         "options": _opts(("0", "Any"), ("1", "1 star"), ("2", "2 stars"), ("3", "3 stars"),
+                          ("4", "4 stars"), ("5", "5 stars"))},
+        {"id": k("year_from"), "label": "From year (Subsonic, 0 = any)", "type": "number", "section": sec,
+         "default": 0},
+        {"id": k("year_to"), "label": "To year (Subsonic, 0 = any)", "type": "number", "section": sec,
+         "default": 0},
+        {"id": k("shuffle"), "label": "Shuffle", "type": "boolean", "section": sec, "default": True},
+        {"id": k("crossfade"), "label": "Crossfade seconds (Subsonic)", "type": "number", "section": sec,
+         "default": 0},
+        {"id": k("ma_start"), "label": "When the channel starts (Music Assistant)", "type": "select",
+         "section": sec, "default": C["ma_start"],
+         "options": _opts(("resume", "Resume its queue, or start the selection"),
+                          ("selection", "Always start the selection"),
+                          ("external", "Do nothing; I'll pick music in Music Assistant"))},
+        {"id": k("ma_uris"), "label": "Music Assistant items (URIs, one per line)", "type": "text",
+         "section": sec, "default": "", "rows": 3,
+         "placeholder": "library://playlist/12\nspotify://playlist/37i9dQZF1DX0Yxoavh5qJV",
+         "help_text": "Copy an item's URI in Music Assistant from its ... menu."},
+        {"id": k("overlay"), "label": "Now playing overlay", "type": "select", "section": sec,
+         "default": C["overlay"],
+         "options": _opts(("off", "Off"), ("track", "When the track changes"), ("always", "Always"))},
+        {"id": k("overlay_secs"), "label": "Show for (seconds)", "type": "number", "section": sec,
+         "default": C["overlay_secs"]},
+        {"id": k("overlay_repeat"), "label": "Show again every (minutes, 0 = once per track)", "type": "number",
+         "section": sec, "default": 0},
+        {"id": k("overlay_position"), "label": "Overlay position", "type": "select", "section": sec,
+         "default": C["overlay_position"],
+         "options": _opts(("bottom_left", "Bottom left"), ("bottom_right", "Bottom right"),
+                          ("bottom_center", "Bottom center"), ("top_left", "Top left"), ("top_right", "Top right"))},
+        {"id": k("overlay_size"), "label": "Overlay size", "type": "select", "section": sec,
+         "default": C["overlay_size"],
+         "options": _opts(("small", "Small"), ("medium", "Medium"), ("large", "Large"))},
+        {"id": k("overlay_art"), "label": "Show album art", "type": "boolean", "section": sec, "default": True},
+        {"id": k("sxm"), "label": "SiriusXM now playing for channel audio", "type": "select", "section": sec,
+         "default": C["sxm"],
+         "options": _opts(("auto", "On (match the channel name)"), ("off", "Off"))},
+        {"id": k("sxm_station"), "label": "SiriusXM station override", "type": "string", "section": sec,
+         "default": "", "help_text": "Station name, number or id when the channel name doesn't match."},
+        {"id": k("sxm_delay"), "label": "Metadata delay for this channel (seconds)", "type": "string",
+         "section": sec, "default": "", "placeholder": "default"},
+    ]
+    return f
+
+
+def build_fields(settings, data_dir):
+    settings = settings or {}
+    cat = _catalog.load(data_dir)
+    fields = _global_fields(settings, data_dir, cat)
+    ch_opts = channel_options()
+    vid_opts = video_options(data_dir)
+    pl_opts = _catalog.playlist_options(cat, settings)
+    genre_opts = _catalog.genre_options(cat, settings)
+    for n in range(1, _config.channel_count(settings) + 1):
+        fields += _channel_fields(n, settings, ch_opts, vid_opts, pl_opts, genre_opts)
+    return fields

@@ -1,0 +1,114 @@
+import xml.etree.ElementTree as ET
+
+import pytest
+
+from yulelog import config as c
+from yulelog import outputs
+
+
+def base(**over):
+    s = {"channel_count": "2", "subsonic_url": "http://nav:4533", "subsonic_username": "u",
+         "subsonic_password": "p", "ma_url": "http://ma:8095", "ma_token": "tok"}
+    s.update(over)
+    return s
+
+
+def build(settings, n=1):
+    return c.build_worker_config(settings, n, code_dir="/code", data_dir="/data", port=9393, token="tk",
+                                 channel_names={"7": "SXM | Holly", "9": "Fireplace 4K"})
+
+
+def test_defaults_are_a_crackling_hearth():
+    cfg = build({})
+    assert cfg["video"] == {"kind": "file", "path": "/code/assets/videos/yulelog_hearth.mp4"}
+    assert cfg["audio"] == {"kind": "crackle"}
+    assert cfg["crackle"]["volume"] == 1.0
+    assert cfg["overlay"]["mode"] == "off"          # nothing to show for a plain fire
+    assert cfg["name"] == "YuleLog"
+
+
+def test_subsonic_selection():
+    s = base(ch1_audio="subsonic", ch1_music_mode="playlists",
+             ch1_playlists=["subsonic:p1", "ma:library://playlist/3", "subsonic:p2"],
+             ch1_min_rating="4", ch1_crossfade=99, ch1_crackle="medium", ch1_overlay="always")
+    cfg = build(s)
+    sub = cfg["audio"]["subsonic"]
+    assert cfg["audio"]["kind"] == "subsonic"
+    assert sub["playlists"] == ["p1", "p2"]
+    assert sub["min_rating"] == 4 and sub["crossfade"] == 12
+    assert cfg["crackle"]["volume"] == 0.3
+    assert cfg["overlay"]["mode"] == "always"
+
+
+def test_favorites_map_to_starred():
+    cfg = build(base(ch1_audio="subsonic", ch1_music_mode="favorites"))
+    assert cfg["audio"]["subsonic"]["mode"] == "starred"
+
+
+def test_music_assistant_selection_and_player_identity():
+    s = base(ch2_name="Den Fire", ch2_audio="ma", ch2_music_mode="genres",
+             ch2_genres=["ma:library://genre/4", "subsonic:Rock"], ch2_ma_uris="spotify://playlist/x\n")
+    cfg = build(s, 2)
+    ma = cfg["audio"]["ma"]
+    assert ma["uris"] == ["library://genre/4", "spotify://playlist/x"]
+    assert ma["slim_host"] == "ma" and ma["slim_port"] == 3483
+    assert ma["mac"] == c.mac_for_slot(2)
+    assert ma["player_name"] == "YuleLog · Den Fire"
+
+
+def test_mac_matches_engine():
+    from engine.slimproto import mac_for_slot
+    assert all(c.mac_for_slot(n) == mac_for_slot(n) for n in range(1, 9))
+
+
+def test_channel_audio_with_sxm_metadata():
+    s = base(ch1_audio="channel", ch1_audio_channel="7", ch1_sxm_delay="12")
+    cfg = build(s)
+    assert cfg["audio"] == {"kind": "live", "url": "http://127.0.0.1:9393/internal/realsrc/7?worker=tk"}
+    assert cfg["metadata"]["channel_name"] == "SXM | Holly"
+    assert cfg["metadata"]["delay"] == 12
+    assert cfg["overlay"]["mode"] == "track"
+
+
+def test_channel_video_with_its_own_audio():
+    s = base(ch1_video="channel", ch1_video_channel="9", ch1_audio="video", ch1_sxm="off")
+    cfg = build(s)
+    assert cfg["video"]["kind"] == "live"
+    assert cfg["audio"] == {"kind": "video"}
+    assert "metadata" not in cfg
+
+
+def test_same_channel_for_audio_and_video_reads_it_once():
+    s = base(ch1_video="channel", ch1_video_channel="7", ch1_audio="channel", ch1_audio_channel="7")
+    assert build(s)["audio"] == {"kind": "video"}
+
+
+@pytest.mark.parametrize("over,msg", [
+    ({"ch1_video": "channel"}, "video"),
+    ({"ch1_audio": "channel"}, "audio"),
+    ({"ch1_video": "image"}, "image"),
+    ({"ch1_audio": "subsonic", "subsonic_url": ""}, "Subsonic"),
+])
+def test_incomplete_channels_explain_themselves(over, msg):
+    with pytest.raises(ValueError, match=msg):
+        build(base(**over))
+
+
+def test_custom_video_url_vs_file():
+    assert build(base(ch1_video="custom", ch1_video_custom="http://x/fire.mp4"))["video"]["kind"] == "file"
+    assert build(base(ch1_video="custom", ch1_video_custom="http://x/live.m3u8"))["video"]["kind"] == "live"
+    assert build(base(ch1_video="custom", ch1_video_custom="/media/fire.mkv"))["video"] == \
+        {"kind": "file", "path": "/media/fire.mkv"}
+    assert build(base(ch1_video="lib:../../etc/passwd"))["video"]["path"] == "/data/videos/passwd"
+
+
+def test_m3u_and_xmltv():
+    s = base(ch1_name='Fire, "Big"', ch1_number=500)
+    m3u = c.m3u_content(s, 9393, "http://127.0.0.1:9393/logo.png")
+    assert m3u.startswith("#EXTM3U")
+    assert 'tvg-id="yulelog-1"' in m3u and 'tvg-chno="500"' in m3u
+    assert "http://127.0.0.1:9393/stream/2" in m3u
+    assert "Fire  'Big'" in m3u
+    root = ET.fromstring(outputs.build_xmltv(s, 9393))
+    assert [ch.get("id") for ch in root.findall("channel")] == ["yulelog-1", "yulelog-2"]
+    assert len(root.findall("programme")) == 2 * 42
