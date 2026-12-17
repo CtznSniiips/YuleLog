@@ -2,6 +2,9 @@
 
 ## 0.2.0 - 2026-12-17
 
+- Real fireplace footage built in and used by default: a 1080p close-up (CC BY 3.0) and a 720p fireplace
+  (CC BY-SA 4.0) from Wikimedia Commons, both cut into seamless loops (`tools/make_loop.sh`).
+
 - New built-in hearth: 1080p/30 fps, 20 s seamless loop with domain-warped flames, firelight that follows
   the flames, glowing coals and log cracks, iron grate and bloom. Plus a holiday version with a garland,
   twinkling mini lights and stockings.

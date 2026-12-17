@@ -12,8 +12,15 @@ import urllib.parse
 
 MAX_CHANNELS = 8
 DEFAULT_PORT = 9393
-BUILTIN_VIDEO = "builtin:yulelog_hearth.mp4"
+BUILTIN_VIDEO = "builtin:fireplace_closeup.mp4"          # default for new channels
+BUILTIN_KAMIN = "builtin:fireplace_kaminfeuer.mp4"
+BUILTIN_HEARTH = "builtin:yulelog_hearth.mp4"
 BUILTIN_HOLIDAY = "builtin:yulelog_hearth_holiday.mp4"
+VIDEO_CREDITS = (
+    "Built-in real fireplace videos: 'Fantastic fireplace' by free video library (CC BY 3.0) and "
+    "'Kaminfeuer' by Larvis (CC BY-SA 4.0), both via Wikimedia Commons, looped and re-encoded for YuleLog. "
+    "The drawn hearths are YuleLog's own (MIT)."
+)
 M3U_ACCOUNT_NAME = "YuleLog"
 EPG_SOURCE_NAME = "YuleLog"
 
@@ -385,7 +392,7 @@ def describe_channel(settings, n):
         "crackle": "a crackling fire",
         "none": "no sound",
     }.get(str(ch["audio"]), "music")
-    video = "The YuleLog hearth" if str(ch["video"]).startswith("builtin:") else "A cozy fire"
+    video = "A crackling fireplace" if str(ch["video"]).startswith("builtin:") else "A cozy fire"
     if str(ch["video"]) == "channel":
         video = "A live channel"
     return f"{video} with {audio}."

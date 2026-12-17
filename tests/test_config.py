@@ -20,7 +20,7 @@ def build(settings, n=1):
 
 def test_defaults_are_a_crackling_hearth():
     cfg = build({})
-    assert cfg["video"] == {"kind": "file", "path": "/code/assets/videos/yulelog_hearth.mp4"}
+    assert cfg["video"] == {"kind": "file", "path": "/code/assets/videos/fireplace_closeup.mp4"}
     assert cfg["audio"] == {"kind": "crackle"}
     assert cfg["crackle"]["volume"] == 1.0
     assert cfg["overlay"]["mode"] == "off"          # nothing to show for a plain fire
