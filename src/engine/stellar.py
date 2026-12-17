@@ -198,13 +198,12 @@ class StellarFeed:
                         log.info("Channel %r matched SiriusXM station %r (ch %s)", self.channel_name,
                                  station.get("name"), station.get("channel_number"))
                     self.station = station
-                    extra = 0.0
-                    if self.latency is not None:
-                        try:
-                            extra = max(0.0, float(self.latency()))
-                        except Exception:
-                            extra = 0.0
-                    self._pending.append((time.monotonic() + self.delay + extra, station_track(station)))
+                    first = (self.nowplaying is not None and self.nowplaying.snapshot()[0] is None
+                             and not self._pending)
+                    # the first track after tuning in is what is playing now; later
+                    # changes wait until the buffered audio catches up with them
+                    hold = 0.0 if first else self.delay + self._latency()
+                    self._pending.append((time.monotonic() + hold, station_track(station)))
                 try:
                     interval = max(10, min(60, int(payload.get("poll_interval_seconds") or 30) // 2))
                 except Exception:
@@ -216,6 +215,14 @@ class StellarFeed:
             while not self._stop.is_set() and time.monotonic() < deadline:
                 self._publish_due()
                 self._stop.wait(0.5)
+
+    def _latency(self):
+        if self.latency is None:
+            return 0.0
+        try:
+            return max(0.0, float(self.latency()))
+        except Exception:
+            return 0.0
 
     def _publish_due(self):
         now = time.monotonic()

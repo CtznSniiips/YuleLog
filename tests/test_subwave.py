@@ -10,6 +10,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
 
+import fakes
+
 from yulelog.engine.subwave import track_from_payload
 
 SRC = os.path.join(os.path.dirname(__file__), "..", "src")
@@ -136,8 +138,7 @@ def test_subwave_channel_plays_with_overlay(tmp_path):
     loud = rms > 1000
     played = loud[int(np.argmax(loud)):]
     assert len(played) > 80 and (~played).sum() <= 2, (len(played), int((~played).sum()))
-    subprocess.run(["ffmpeg", "-loglevel", "error", "-ss", "9", "-i", str(out), "-frames:v", "1", "-y",
-                    str(tmp_path / "frame.png")], check=True)
+    fakes.grab_frame(out, tmp_path / "frame.png", 4)
     # the overlay panel (top left) differs from the bare fire
     from PIL import Image
     img = np.asarray(Image.open(tmp_path / "frame.png").convert("RGB")).astype(int)

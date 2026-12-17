@@ -41,9 +41,7 @@ def test_sxm_overlay_from_feed(tmp_path, live_ts):  # noqa: F811
         p.wait(10)
     log = (tmp_path / "sxm.log").read_text()
     assert "matched SiriusXM station 'Holly'" in log, log
-    frame = "/tmp/sxm_overlay_check.png"
-    subprocess.run(["ffmpeg", "-loglevel", "error", "-sseof", "-1.5", "-i", str(out), "-frames:v", "1", "-y", frame],
-                   check=True)
+    frame = fakes.grab_frame(out, tmp_path / "frame.png", 1.5)
     from PIL import Image
     im = Image.open(frame).convert("RGB")
     # panel is drawn bottom right: darker than the fireplace's brick there
