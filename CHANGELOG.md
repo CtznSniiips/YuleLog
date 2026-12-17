@@ -6,6 +6,7 @@
   Applied by Create / Update Channels; auto-sync no longer resets them.
 
 - Channel logos: upload one per channel or paste a logo URL; channels without one use the YuleLog logo.
+  Logos are copied into `/data/logos/yulelog/` (Dispatcharr refuses loopback logo URLs).
 
 - New built-in videos: a stone fireplace (the default) and a red brick fireplace, cut into seamless loops
   with `tools/make_loop.sh`. Channels set to a retired built-in video switch to the stone fireplace.

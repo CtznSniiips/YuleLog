@@ -6,6 +6,7 @@ import html
 import json
 import logging
 import os
+import shutil
 import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -50,7 +51,36 @@ def _write_state(data_dir, state):
     _atomic_write(os.path.join(data_dir, STATE_FILE), json.dumps(state))
 
 
-def build_xmltv(settings, port, now=None, days=7):
+LOGOS_DIR = os.environ.get("LOGOS_DIR", "/data/logos")
+
+
+def export_logos(settings, logos_dir=None):
+    """Copy each channel's logo into Dispatcharr's logo folder and remove copies
+    YuleLog no longer uses. Returns the folder, or None if it can't be written."""
+    logos_dir = logos_dir or LOGOS_DIR
+    target_dir = os.path.join(logos_dir, _config.LOGO_SUBDIR)
+    try:
+        os.makedirs(target_dir, exist_ok=True)
+        keep = set()
+        for n in range(1, _config.channel_count(settings) + 1):
+            if _config.custom_logo_url(settings, n):
+                continue
+            src, dest = _config.logo_copy_path(settings, n, logos_dir)
+            keep.add(os.path.basename(dest))
+            if not os.path.isfile(dest):
+                shutil.copyfile(src, dest + ".tmp")
+                os.replace(dest + ".tmp", dest)
+        for name in os.listdir(target_dir):
+            path = os.path.join(target_dir, name)
+            if name.startswith("yulelog-") and name not in keep and os.path.isfile(path):
+                os.remove(path)
+        return logos_dir
+    except OSError as exc:
+        logger.warning("YuleLog could not copy channel logos to %s: %s", target_dir, exc)
+        return None
+
+
+def build_xmltv(settings, port, now=None, days=7, logos_dir=None):
     now = now or datetime.now(timezone.utc)
     start = now.replace(minute=0, second=0, microsecond=0) - timedelta(hours=now.hour % 4)
     out = ['<?xml version="1.0" encoding="UTF-8"?>', '<tv generator-info-name="YuleLog">']
@@ -58,7 +88,7 @@ def build_xmltv(settings, port, now=None, days=7):
     for n in range(1, count + 1):
         ch = _config.channel(settings, n)
         out.append(f'  <channel id="{_config.tvg_id(n)}"><display-name>{html.escape(ch["name"])}</display-name>'
-                   f'<icon src="{html.escape(_config.logo_url(settings, n, port))}"/></channel>')
+                   f'<icon src="{html.escape(_config.logo_url(settings, n, port, logos_dir))}"/></channel>')
     for n in range(1, count + 1):
         ch = _config.channel(settings, n)
         desc = html.escape(_config.describe_channel(settings, n))
@@ -88,8 +118,9 @@ def publish(settings, data_dir, dispatch_internal):
             return {"status": "ok", "message": "A YuleLog refresh is already running; try again shortly."}
         m3u_path = os.path.join(data_dir, M3U_FILE)
         epg_path = os.path.join(data_dir, EPG_FILE)
-        _atomic_write(m3u_path, _config.m3u_content(settings, port))
-        _atomic_write(epg_path, build_xmltv(settings, port))
+        logos_dir = export_logos(settings)
+        _atomic_write(m3u_path, _config.m3u_content(settings, port, logos_dir))
+        _atomic_write(epg_path, build_xmltv(settings, port, logos_dir=logos_dir))
         account, created = M3UAccount.objects.update_or_create(
             name=_config.M3U_ACCOUNT_NAME,
             defaults={"file_path": m3u_path, "is_active": True, "account_type": "STD", "refresh_interval": 0},

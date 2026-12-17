@@ -207,7 +207,7 @@ def _channel_fields(n, settings, ch_opts, vid_opts, pl_opts, genre_opts, prof_op
          "help_text": "Leave empty to use the YuleLog logo. Click 'Create / Update Channels' after changing it."},
         {"id": k("logo_url"), "label": "Channel logo URL (optional)", "type": "string", "section": sec,
          "default": "", "placeholder": "https://example.com/logo.png",
-         "help_text": "Used instead of the uploaded logo when set."},
+         "help_text": "Used instead of the uploaded logo when set. Dispatcharr can't load logos from localhost/127.0.0.1 addresses."},
         {"id": k("video"), "label": "Video", "type": "select", "section": sec, "default": C["video"],
          "options": vid_opts},
         {"id": k("video_channel"), "label": "Video channel", "type": "select", "section": sec,

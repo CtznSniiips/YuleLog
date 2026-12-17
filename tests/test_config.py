@@ -1,3 +1,4 @@
+import os
 import xml.etree.ElementTree as ET
 
 import pytest
@@ -150,3 +151,24 @@ def test_profile_selection():
     assert c.profile_selection({"ch1_profiles": ["_all", "3"]}, 1) is None
     assert c.profile_selection({"ch1_profiles": []}, 1) is None
     assert c.profile_selection({"ch1_profiles": ["2", "5"]}, 1) == {2, 5}
+
+
+def test_logo_copies(tmp_path):
+    from yulelog import outputs
+    logos = tmp_path / "logos"
+    up = tmp_path / "den.jpg"
+    up.write_bytes(b"\xff\xd8 fake jpeg")
+    s = base(channel_count="3", ch1_logo=str(up), ch3_logo_url="https://x/a.png")
+    assert outputs.export_logos(s, str(logos)) == str(logos)
+    u1, u2 = c.logo_url(s, 1, 9393, str(logos)), c.logo_url(s, 2, 9393, str(logos))
+    assert u1.startswith(f"{logos}/yulelog/yulelog-1-") and u1.endswith(".jpg")
+    assert open(u1, "rb").read() == up.read_bytes()
+    assert open(u2, "rb").read()[:4] == b"\x89PNG"                      # bundled YuleLog logo
+    assert c.logo_url(s, 3, 9393, str(logos)) == "https://x/a.png"
+    up.write_bytes(b"\xff\xd8 another jpeg")                            # replaced logo -> new path, old copy removed
+    outputs.export_logos(s, str(logos))
+    new1 = c.logo_url(s, 1, 9393, str(logos))
+    assert new1 != u1 and os.path.isfile(new1) and not os.path.exists(u1)
+    assert sorted(os.listdir(logos / "yulelog")) == sorted([os.path.basename(new1), os.path.basename(u2)])
+    m3u = c.m3u_content(s, 9393, str(logos))
+    assert f'tvg-logo="{new1}"' in m3u

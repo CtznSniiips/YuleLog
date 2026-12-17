@@ -49,6 +49,8 @@ class _GroupRows:
 
 
 def fake_django(monkeypatch):
+    import tempfile
+    monkeypatch.setattr(outputs, "LOGOS_DIR", tempfile.mkdtemp(prefix="yulelog-logos-"))
     m3u, epg, groups = _Manager(), _Manager(), {}
     mods = {
         "apps": types.ModuleType("apps"),
@@ -90,7 +92,9 @@ def test_publish_and_refresh_sequence(monkeypatch, tmp_path):
                                         "dispatch_internal_task": dispatch})
     assert result["status"] == "ok" and result["_dispatcharr"] == {"refresh": "plugin"}
     assert m3u.rows["YuleLog"].file_path.endswith("yulelog.m3u")
-    assert "http://127.0.0.1:9400/stream/2" in (tmp_path / "yulelog.m3u").read_text()
+    m3u_text = (tmp_path / "yulelog.m3u").read_text()
+    assert "http://127.0.0.1:9400/stream/2" in m3u_text
+    assert f'tvg-logo="{outputs.LOGOS_DIR}/yulelog/yulelog-1-' in m3u_text
     assert dispatched == [("apps.epg.tasks.refresh_epg_data", [epg.rows["YuleLog"].id])]
     # guide done -> playlist refresh
     outputs.advance(str(tmp_path), dispatch, lambda tid: _Task())
