@@ -268,7 +268,9 @@ class SlimprotoPlayer:
                 self._read_loop(sock)
             except OSError as exc:
                 if not self._stop.is_set():
-                    log.warning("SlimProto connection to %s:%s failed: %s", self.host, self.port, exc)
+                    hint = (" (nothing is listening there: enable the Squeezelite player provider in Music "
+                            "Assistant, and check its port)") if isinstance(exc, ConnectionRefusedError) else ""
+                    log.warning("SlimProto connection to %s:%s failed: %s%s", self.host, self.port, exc, hint)
             finally:
                 self.connected = False
                 self._sock = None

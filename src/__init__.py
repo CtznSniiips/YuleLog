@@ -4,6 +4,7 @@ import http.client
 import json
 import logging
 import os
+import socket
 import time
 import urllib.parse
 import urllib.request
@@ -174,11 +175,21 @@ class Plugin:
             try:
                 client = musicassistant.MAClient(c.gget(settings, "ma_url"), c.gget(settings, "ma_token"))
                 players = client.call("players/all") or []
-                lines.append(f"Music Assistant: connected ({len(players)} players); SlimProto host "
-                             f"{c.ma_slim_host(settings)}:{c.gget(settings, 'ma_slimproto_port')}")
+                lines.append(f"Music Assistant: connected ({len(players)} players)")
             except Exception as exc:
                 failed = True
                 lines.append(f"Music Assistant: {exc}")
+            host, port = c.ma_slim_host(settings), c._int(c.gget(settings, "ma_slimproto_port"), 3483)
+            try:
+                socket.create_connection((host, port), timeout=5).close()
+                lines.append(f"Music Assistant SlimProto {host}:{port}: reachable")
+            except ConnectionRefusedError:
+                failed = True
+                lines.append(f"Music Assistant SlimProto {host}:{port}: nothing is listening. Enable the "
+                             "Squeezelite player provider in Music Assistant and check its port.")
+            except OSError as exc:
+                failed = True
+                lines.append(f"Music Assistant SlimProto {host}:{port}: {exc}")
         uses_sxm = []
         for n in range(1, c.channel_count(settings) + 1):
             ch = c.channel(settings, n)
