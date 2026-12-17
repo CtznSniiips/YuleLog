@@ -133,3 +133,10 @@ regenerates the bundled media and logo.
 Built on ideas and code from [Dispatcharr Multiview](https://github.com/swvn-dispatch/dispatcharr-multiview)
 (MIT). Overlay font: Inter (SIL OFL). See [NOTICE.md](NOTICE.md). StellarTunerLog is an independent,
 fan-operated service not affiliated with Sirius XM Radio Inc.
+
+## Releasing
+
+Releases are made by hand from GitHub: **Actions > Release > Run workflow**. Leave *Version* blank to release
+the version in `src/plugin.json`, or enter a new one (the workflow commits the bump). It runs the tests, builds
+`yulelog-<version>.zip` with `package.sh`, tags `v<version>` and publishes a release with the zip attached,
+using that version's section of `CHANGELOG.md` as the notes. Options: pre-release, draft, skip tests.
