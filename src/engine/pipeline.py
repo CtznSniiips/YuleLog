@@ -3,15 +3,17 @@ an audio source (PCM pipe, live channel, or the video's own audio), optional
 fireplace crackle, and the now-playing overlay. MPEG-TS goes to stdout."""
 
 import collections
+import json
 import logging
 import os
 import signal
 import subprocess
+import tempfile
 import threading
 import time
 
 from . import overlay as _overlay
-from .audio import AudioFeeder, MediaClock, PlaylistPlayer, ffmpeg_bin
+from .audio import AudioFeeder, LiveAudioSource, MediaClock, PlaylistPlayer, ffmpeg_bin
 from .nowplaying import NowPlaying
 
 log = logging.getLogger("yulelog.pipeline")
@@ -39,11 +41,18 @@ class Graph:
         return out
 
 
-def _encoder_args(out, encoder):
+# Encoder settings to try, in order. Some VAAPI drivers (e.g. Intel i965)
+# only support constant-quality (CQP) rate control and reject a bitrate.
+VARIANTS = {"h264_vaapi": ("bitrate", "cqp")}
+
+
+def _encoder_args(out, encoder, variant=None):
     fps = int(out["fps"])
     kbps = int(out["video_kbps"])
     common = ["-b:v", f"{kbps}k", "-maxrate", f"{kbps}k", "-bufsize", f"{kbps * 2}k",
               "-g", str(fps * 2)]
+    if encoder == "h264_vaapi" and variant == "cqp":
+        return ["-c:v", "h264_vaapi", "-rc_mode", "CQP", "-qp", "24", "-g", str(fps * 2)]
     if encoder == "h264_nvenc":
         return ["-c:v", "h264_nvenc", "-preset", "p4", "-tune", "ll", "-rc", "cbr", *common]
     if encoder == "h264_qsv":
@@ -54,7 +63,70 @@ def _encoder_args(out, encoder):
             "-profile:v", "high", "-keyint_min", str(fps), "-sc_threshold", "0", *common]
 
 
-def build_command(cfg, *, audio_fd=None, overlay_fd=None, overlay_geom=None, encoder=None):
+def _probe_cache_path():
+    return os.path.join(tempfile.gettempdir(), "yulelog-encoders.json")
+
+
+def probe_encoder(out, encoder, variant=None, *, ttl=6 * 3600):
+    """Encode a few test frames with the encoder; cached across workers so only
+    the first channel start pays for it. Returns (ok, error_text)."""
+    w, h, fps = int(out["width"]), int(out["height"]), int(out["fps"])
+    device = out.get("vaapi_device") or "/dev/dri/renderD128"
+    key = f"{encoder}|{variant}|{device}|{w}x{h}@{fps}|{out['video_kbps']}"
+    path = _probe_cache_path()
+    try:
+        with open(path, encoding="utf-8") as fh:
+            cache = json.load(fh)
+    except (OSError, ValueError):
+        cache = {}
+    hit = cache.get(key)
+    if hit and time.time() - hit.get("at", 0) < ttl:
+        return hit["ok"], hit.get("error", "")
+    cmd = [ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-nostdin"]
+    if encoder == "h264_vaapi":
+        cmd += ["-vaapi_device", device]
+    tail = "format=nv12,hwupload" if encoder == "h264_vaapi" else (
+        "format=nv12" if encoder == "h264_qsv" else "format=yuv420p")
+    cmd += ["-f", "lavfi", "-i", f"testsrc2=s={w}x{h}:r={fps}", "-frames:v", str(fps // 2 or 5),
+            "-vf", tail, *_encoder_args(out, encoder, variant), "-f", "null", "-"]
+    try:
+        res = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.PIPE, timeout=20)
+        ok = res.returncode == 0
+        error = "" if ok else res.stderr.decode("utf-8", "replace").strip()[-600:]
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        ok, error = False, str(exc)
+    cache[key] = {"ok": ok, "error": error, "at": time.time()}
+    try:
+        tmp = f"{path}.{os.getpid()}"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(cache, fh)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+    return ok, error
+
+
+def choose_encoder(out):
+    """(encoder, variant) to use: the configured hardware encoder in the first
+    setting that works on this machine, else libx264."""
+    wanted = out.get("encoder") or "libx264"
+    if wanted == "libx264":
+        return "libx264", None
+    errors = []
+    for variant in VARIANTS.get(wanted, (None,)):
+        ok, error = probe_encoder(out, wanted, variant)
+        if ok:
+            if variant not in (None, "bitrate"):
+                log.info("%s: using %s mode on this hardware", wanted, variant)
+            return wanted, variant
+        errors.append(error)
+    log.warning("%s is not usable here; using libx264 (software). ffmpeg said: %s",
+                wanted, " | ".join(e.splitlines()[-1] if e else "?" for e in errors))
+    return "libx264", None
+
+
+def build_command(cfg, *, audio_fd=None, overlay_fd=None, overlay_geom=None, encoder=None, variant=None):
     """Return the ffmpeg argument list for a channel config."""
     out = cfg["output"]
     w, h, fps = int(out["width"]), int(out["height"]), int(out["fps"])
@@ -142,7 +214,7 @@ def build_command(cfg, *, audio_fd=None, overlay_fd=None, overlay_geom=None, enc
     cmd = head + g.args() + [
         "-filter_complex", ";".join(g.filters),
         "-map", "[vout]", "-map", "[aout]",
-        *_encoder_args(out, encoder),
+        *_encoder_args(out, encoder, variant),
         "-c:a", "aac", "-b:a", f"{int(out.get('audio_kbps', 192))}k", "-ar", "48000", "-ac", "2",
         "-max_muxing_queue_size", "4096",
         "-metadata", f"service_name={cfg.get('name', 'YuleLog')}",
@@ -217,6 +289,9 @@ class Channel:
         audio_r = audio_w = ov_r = ov_w = None
         if akind in ("subsonic", "ma"):
             pcm_source, queue = self._audio_source()
+        elif akind == "live":
+            pcm_source = LiveAudioSource(cfg["audio"]["url"], label=cfg.get("name", "live")).start()
+        if pcm_source is not None:
             self.parts.append(pcm_source)
             audio_r, audio_w = os.pipe()
         ov = cfg.get("overlay") or {}
@@ -224,7 +299,7 @@ class Channel:
         if ov.get("mode", "off") != "off":
             out = cfg["output"]
             geom = _overlay.PanelGeometry(int(out["width"]), int(out["height"]),
-                                          ov.get("position", "bottom_left"), ov.get("size", "medium"))
+                                          ov.get("position", "top_left"), ov.get("size", "medium"))
             ov_r, ov_w = os.pipe()
         meta = cfg.get("metadata") or {}
         if meta.get("kind") == "stellar":
@@ -236,16 +311,17 @@ class Channel:
             self.parts.append(feed)
 
         audio_cfg = dict(cfg["audio"])
-        if akind in ("subsonic", "ma"):
+        if pcm_source is not None:
             audio_cfg = {"kind": "pcm"}
         run_cfg = dict(cfg, audio=audio_cfg)
-        encoders = [cfg["output"].get("encoder") or "libx264"]
-        if encoders[0] != "libx264":
-            encoders.append("libx264")
+        encoders = [choose_encoder(cfg["output"])]
+        if encoders[0][0] != "libx264":
+            encoders.append(("libx264", None))
 
         pass_fds = tuple(fd for fd in (audio_r, ov_r) if fd is not None)
-        for attempt, encoder in enumerate(encoders):
-            cmd = build_command(run_cfg, audio_fd=audio_r, overlay_fd=ov_r, overlay_geom=geom, encoder=encoder)
+        for attempt, (encoder, variant) in enumerate(encoders):
+            cmd = build_command(run_cfg, audio_fd=audio_r, overlay_fd=ov_r, overlay_geom=geom,
+                                encoder=encoder, variant=variant)
             log.info("starting encoder (%s): %s", encoder, " ".join(_redact_cmd(cmd)))
             started = time.monotonic()
             self.proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=None,
@@ -266,7 +342,9 @@ class Channel:
             code = self._wait()
             if self.stop.is_set():
                 break
-            quick = time.monotonic() - started < 6
+            # the encoder only opens once every input has data, so a hardware
+            # encoder failure can show up well after launch
+            quick = time.monotonic() - started < 30
             if code and quick and attempt + 1 < len(encoders):
                 log.warning("%s failed to start (exit %s); falling back to libx264:\n%s",
                             encoder, code, "\n".join(self._stderr))
@@ -296,7 +374,7 @@ class Channel:
         if self.proc and self.proc.poll() is None:
             try:
                 os.killpg(self.proc.pid, signal.SIGTERM)
-                self.proc.wait(3)
+                self.proc.wait(1.5)
             except (subprocess.TimeoutExpired, ProcessLookupError, PermissionError):
                 try:
                     os.killpg(self.proc.pid, signal.SIGKILL)

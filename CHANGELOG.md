@@ -2,6 +2,13 @@
 
 ## 0.2.0 - 2026-12-17
 
+- Hardware encoders are tested once (cached) before use; VAAPI falls back to constant-quality mode on drivers
+  that only support CQP (e.g. Intel i965), and to libx264 if nothing works, instead of failing each start.
+- Live channel audio is decoded separately, so a channel starts at once (silence until the live audio arrives)
+  instead of missing Dispatcharr's 8 s startup timeout.
+- Faster shutdown when Dispatcharr reconnects to a channel.
+- The now-playing overlay defaults to the top left.
+
 - Create / Update Channels no longer reloads the plugin, which was cutting off every playing YuleLog channel.
 - Faster, cleaner shutdown on plugin updates; the restarted server waits for its port instead of failing.
 

@@ -83,7 +83,7 @@ CHANNEL_DEFAULTS = {
     "overlay": "track",
     "overlay_secs": 15,
     "overlay_repeat": 0,
-    "overlay_position": "bottom_left",
+    "overlay_position": "top_left",
     "overlay_size": "medium",
     "overlay_art": True,
     "sxm": "auto",

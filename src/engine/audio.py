@@ -113,7 +113,7 @@ class Decoder:
         if self.proc.poll() is None:
             self.proc.terminate()
             try:
-                self.proc.wait(2)
+                self.proc.wait(1)
             except subprocess.TimeoutExpired:
                 self.proc.kill()
                 self.proc.wait(2)
@@ -383,3 +383,59 @@ class AudioFeeder(threading.Thread):
                 os.close(self.fd)
             except OSError:
                 pass
+
+
+class LiveAudioSource:
+    """Decode a live stream (another Dispatcharr channel) to PCM in the
+    background. ``read`` never blocks, so the encoder starts at once and plays
+    silence until the live audio arrives, instead of waiting on it (which can
+    exceed Dispatcharr's stream startup timeout). The decoder is restarted if
+    the live stream drops, and old audio is discarded if the source runs ahead
+    so latency stays bounded."""
+
+    MAX_SECS = 2.0
+
+    def __init__(self, url, label="live"):
+        self.url = url
+        self.label = label
+        self.buf = PcmBuffer(BYTES_PER_SEC * 60)
+        self._stop = threading.Event()
+        self._decoder = None
+
+    def start(self):
+        threading.Thread(target=self._run, daemon=True, name=f"live-{self.label}").start()
+        return self
+
+    def read(self, n):
+        return self.buf.take(n)
+
+    def stop(self):
+        self._stop.set()
+        self.buf.close()
+        dec = self._decoder
+        if dec is not None:
+            dec.close()
+
+    def _run(self):
+        limit = int(BYTES_PER_SEC * self.MAX_SECS)
+        while not self._stop.is_set():
+            self._decoder = dec = Decoder(self.url, label=self.label, input_args=(
+                "-analyzeduration", "1000000", "-probesize", "500000", "-fflags", "+genpts+discardcorrupt"))
+            got = 0
+            try:
+                while not self._stop.is_set():
+                    data = dec.read(CHUNK_BYTES)
+                    if not data:
+                        break
+                    got += len(data)
+                    self.buf.put(data)
+                    excess = len(self.buf) - limit
+                    if excess > 0:
+                        self.buf.take(excess - excess % FRAME_BYTES)
+            finally:
+                dec.close()
+            if self._stop.is_set():
+                break
+            log.warning("%s: live audio ended (%s), reconnecting: %s", self.label,
+                        f"{got // BYTES_PER_SEC}s played", "; ".join(dec.errors()[-2:]) or "no error")
+            self._stop.wait(1.0 if got else 2.0)

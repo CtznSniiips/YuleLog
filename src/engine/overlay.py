@@ -45,7 +45,7 @@ def _even(v):
 
 
 class PanelGeometry:
-    def __init__(self, out_w, out_h, position="bottom_left", size="medium"):
+    def __init__(self, out_w, out_h, position="top_left", size="medium"):
         s = out_h / 1080.0 * SIZES.get(size, 1.0)
         self.scale = s
         self.w = _even(min(out_w * 0.9, 720 * s))

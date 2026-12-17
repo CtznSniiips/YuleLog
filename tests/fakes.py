@@ -138,6 +138,7 @@ class _Paced(BaseHTTPRequestHandler):
     def do_GET(self):
         import time as _t
         data = self.server.payload
+        _t.sleep(getattr(self.server, "delay", 0))      # slow-starting channel
         self.send_response(200)
         self.send_header("Content-Type", "video/mp2t")
         self.end_headers()
@@ -150,5 +151,5 @@ class _Paced(BaseHTTPRequestHandler):
             pass
 
 
-def paced(payload, seconds):
-    return serve(_Paced, payload=payload, seconds=seconds)
+def paced(payload, seconds, delay=0):
+    return serve(_Paced, payload=payload, seconds=seconds, delay=delay)
