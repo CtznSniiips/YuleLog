@@ -12,15 +12,9 @@ import urllib.parse
 
 MAX_CHANNELS = 8
 DEFAULT_PORT = 9393
-BUILTIN_VIDEO = "builtin:fireplace_closeup.mp4"          # default for new channels
-BUILTIN_KAMIN = "builtin:fireplace_kaminfeuer.mp4"
-BUILTIN_HEARTH = "builtin:yulelog_hearth.mp4"
-BUILTIN_HOLIDAY = "builtin:yulelog_hearth_holiday.mp4"
-VIDEO_CREDITS = (
-    "Built-in real fireplace videos: 'Fantastic fireplace' by free video library (CC BY 3.0) and "
-    "'Kaminfeuer' by Larvis (CC BY-SA 4.0), both via Wikimedia Commons, looped and re-encoded for YuleLog. "
-    "The drawn hearths are YuleLog's own (MIT)."
-)
+BUILTIN_VIDEO = "builtin:fireplace_stone.mp4"            # default for new channels
+BUILTIN_BRICK = "builtin:fireplace_brick.mp4"
+BUILTIN_VIDEOS = {BUILTIN_VIDEO: "Stone fireplace (built in)", BUILTIN_BRICK: "Red brick fireplace (built in)"}
 M3U_ACCOUNT_NAME = "YuleLog"
 EPG_SOURCE_NAME = "YuleLog"
 
@@ -208,6 +202,8 @@ def _inside(base, rel):
 def resolve_video(ch, code_dir, data_dir, port, token, video_folder=""):
     sel = str(ch["video"] or BUILTIN_VIDEO)
     if sel.startswith("builtin:"):
+        if sel not in BUILTIN_VIDEOS:      # a built-in from an older version: use the default
+            sel = BUILTIN_VIDEO
         path = os.path.join(code_dir, "assets", "videos", os.path.basename(sel[8:]))
         return {"kind": "file", "path": path}
     if sel.startswith("lib:"):

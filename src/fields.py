@@ -49,10 +49,7 @@ def channel_options():
 
 
 def video_options(data_dir, settings=None):
-    opts = [{"value": _config.BUILTIN_VIDEO, "label": "Real fire, close-up (built in, 1080p)"},
-            {"value": _config.BUILTIN_KAMIN, "label": "Real fireplace (built in, 720p)"},
-            {"value": _config.BUILTIN_HEARTH, "label": "Drawn hearth (built in)"},
-            {"value": _config.BUILTIN_HOLIDAY, "label": "Drawn holiday hearth (built in)"}]
+    opts = [{"value": v, "label": label} for v, label in _config.BUILTIN_VIDEOS.items()]
     for name in _config.library_videos(data_dir):
         opts.append({"value": f"lib:{name}", "label": f"Uploaded: {name}"})
     for rel in _config.folder_videos(_config.gget(settings or {}, "video_folder")):
@@ -164,7 +161,7 @@ def _global_fields(settings, data_dir, cat):
          "description": (f"{len(videos)} uploaded video(s). " if videos else "") +
          "Add fireplace videos three ways: turn on the upload page below; point 'Video folder' at a folder "
          "mounted into the Dispatcharr container; or paste a direct link and click 'Download Video'. Then click "
-         "'Reload Video List' so they appear in each channel's Video choices.\n\n" + _config.VIDEO_CREDITS},
+         "'Reload Video List' so they appear in each channel's Video choices."},
         {"id": "upload_enabled", "label": "Video upload page", "type": "boolean", "section": "sec_videos",
          "default": False,
          "help_text": "Serves a page at http://<dispatcharr-host>:<upload port>/ for uploading videos of any size "

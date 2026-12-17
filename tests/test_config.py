@@ -20,7 +20,7 @@ def build(settings, n=1):
 
 def test_defaults_are_a_crackling_hearth():
     cfg = build({})
-    assert cfg["video"] == {"kind": "file", "path": "/code/assets/videos/fireplace_closeup.mp4"}
+    assert cfg["video"] == {"kind": "file", "path": "/code/assets/videos/fireplace_stone.mp4"}
     assert cfg["audio"] == {"kind": "crackle"}
     assert cfg["crackle"]["volume"] == 1.0
     assert cfg["overlay"]["mode"] == "off"          # nothing to show for a plain fire
@@ -124,3 +124,8 @@ def test_video_folder(tmp_path):
     assert build(s)["video"] == {"kind": "file", "path": str(tmp_path / "fire" / "log.mkv")}
     with pytest.raises(ValueError):
         build(base(video_folder=str(tmp_path), ch1_video="dir:../../etc/passwd"))
+
+
+def test_retired_builtin_falls_back_to_default():
+    assert build(base(ch1_video="builtin:yulelog_hearth_holiday.mp4"))["video"]["path"] == \
+        "/code/assets/videos/fireplace_stone.mp4"

@@ -19,7 +19,7 @@ def run_worker(tmp_path, audio, seconds, overlay=None):
         "name": "Subsonic Test",
         "output": {"width": 1280, "height": 720, "fps": 24, "video_kbps": 1500, "audio_kbps": 160,
                    "encoder": "libx264", "preset": "ultrafast"},
-        "video": {"kind": "file", "path": os.path.join(SRC, "assets/videos/yulelog_hearth.mp4")},
+        "video": {"kind": "file", "path": os.path.join(SRC, "assets/videos/fireplace_stone.mp4")},
         "audio": audio,
         "crackle": {"path": os.path.join(SRC, "assets/audio/crackle.m4a"), "volume": 0.0},
         "overlay": overlay or {"mode": "always", "position": "bottom_left", "size": "medium", "art": True,

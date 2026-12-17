@@ -2,13 +2,8 @@
 
 ## 0.2.0 - 2026-12-17
 
-- Real fireplace footage built in and used by default: a 1080p close-up (CC BY 3.0) and a 720p fireplace
-  (CC BY-SA 4.0) from Wikimedia Commons, both cut into seamless loops (`tools/make_loop.sh`).
-
-- New built-in hearth: 1080p/30 fps, 20 s seamless loop with domain-warped flames, firelight that follows
-  the flames, glowing coals and log cracks, iron grate and bloom. Plus a holiday version with a garland,
-  twinkling mini lights and stockings.
-
+- New built-in videos: a stone fireplace (the default) and a red brick fireplace, cut into seamless loops
+  with `tools/make_loop.sh`. Channels set to a retired built-in video switch to the stone fireplace.
 - Video upload page (optional, port 9394, Dispatcharr admin login) for videos of any size or format, plus a
   *Video folder* setting that lists videos from a mounted folder, and a **Reload Video List** action.
 - Auto-created channels now use the channel number set in YuleLog (the group switches to provider numbering once).

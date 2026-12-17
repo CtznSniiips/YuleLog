@@ -22,7 +22,7 @@ def test_sxm_overlay_from_feed(tmp_path, live_ts):  # noqa: F811
         "name": "Holly Fire",
         "output": {"width": 1280, "height": 720, "fps": 24, "video_kbps": 1500, "audio_kbps": 128,
                    "encoder": "libx264", "preset": "ultrafast"},
-        "video": {"kind": "file", "path": os.path.join(SRC, "assets/videos/yulelog_hearth.mp4")},
+        "video": {"kind": "file", "path": os.path.join(SRC, "assets/videos/fireplace_stone.mp4")},
         "audio": {"kind": "live", "url": f"{base}/live.ts"},
         "crackle": {"path": os.path.join(SRC, "assets/audio/crackle.m4a"), "volume": 0.15},
         "metadata": {"kind": "stellar", "feed_url": f"{base}/nowplaying.json", "channel_name": "SXM | Holly",

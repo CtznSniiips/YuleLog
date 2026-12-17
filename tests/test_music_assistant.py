@@ -98,7 +98,7 @@ def test_music_assistant_channel(tmp_path):
         "name": "MA Test",
         "output": {"width": 1280, "height": 720, "fps": 24, "video_kbps": 1500, "audio_kbps": 128,
                    "encoder": "libx264", "preset": "ultrafast"},
-        "video": {"kind": "file", "path": os.path.join(SRC, "assets/videos/yulelog_hearth.mp4")},
+        "video": {"kind": "file", "path": os.path.join(SRC, "assets/videos/fireplace_stone.mp4")},
         "audio": {"kind": "ma", "ma": {"url": api_url, "token": "secret", "slim_host": "127.0.0.1",
                                        "slim_port": slim_port, "mac": "02:79:6c:67:00:01",
                                        "player_name": "YuleLog · MA Test", "start_mode": "resume",
