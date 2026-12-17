@@ -2,6 +2,9 @@
 
 ## 0.2.0 - 2026-12-17
 
+- New audio source: SUB/WAVE radio. Plays the station's Icecast stream (MP3, AAC, Opus or FLAC; private
+  stations via the station password) with the DJ's now playing and album art in the overlay.
+
 - Hardware encoders are tested once (cached) before use; VAAPI falls back to constant-quality mode on drivers
   that only support CQP (e.g. Intel i965), and to libx264 if nothing works, instead of failing each start.
 - Live channel audio is decoded separately, so a channel starts at once (silence until the live audio arrives)

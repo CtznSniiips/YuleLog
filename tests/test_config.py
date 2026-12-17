@@ -172,3 +172,19 @@ def test_logo_copies(tmp_path):
     assert sorted(os.listdir(logos / "yulelog")) == sorted([os.path.basename(new1), os.path.basename(u2)])
     m3u = c.m3u_content(s, 9393, str(logos))
     assert f'tvg-logo="{new1}"' in m3u
+
+
+def test_subwave_channel():
+    s = base(ch1_audio="subwave", subwave_url="http://radio.lan:7777/", subwave_format="aac")
+    cfg = build(s)
+    assert cfg["audio"] == {"kind": "live", "url": "http://radio.lan:7777/stream.aac"}
+    assert cfg["metadata"] == {"kind": "subwave", "api": "http://radio.lan:7777/api", "delay": 0,
+                               "label": "SUB/WAVE"}
+    assert cfg["overlay"]["mode"] != "off"
+    s.update(subwave_password="p@ss word", subwave_format="bogus")
+    assert build(s)["audio"]["url"] == "http://listener:p%40ss%20word@radio.lan:7777/stream.mp3"
+    byo = base(ch1_audio="subwave", subwave_stream_url="http://h:7702/stream.mp3", subwave_api_url="http://h:7701/")
+    cfg = build(byo)
+    assert cfg["audio"]["url"] == "http://h:7702/stream.mp3" and cfg["metadata"]["api"] == "http://h:7701"
+    with pytest.raises(ValueError):
+        build(base(ch1_audio="subwave"))

@@ -45,6 +45,13 @@ GLOBAL_DEFAULTS = {
     "ma_slimproto_host": "",
     "ma_slimproto_port": 3483,
     "ma_follow_volume": False,
+    "subwave_url": "",
+    "subwave_password": "",
+    "subwave_format": "mp3",
+    "subwave_stream_url": "",
+    "subwave_api_url": "",
+    "subwave_label": "SUB/WAVE",
+    "subwave_delay": 0,
     "stl_api_key": "",
     "stl_feed_url": "",
     "stl_delay": 0,
@@ -220,6 +227,33 @@ def ma_slim_host(settings):
 
 def subsonic_ready(settings):
     return bool(str(gget(settings, "subsonic_url")).strip() and str(gget(settings, "subsonic_username")).strip())
+
+
+def subwave_ready(settings):
+    return bool(str(gget(settings, "subwave_url")).strip() or str(gget(settings, "subwave_stream_url")).strip())
+
+
+SUBWAVE_FORMATS = ("mp3", "aac", "opus", "flac")
+
+
+def subwave_endpoints(settings):
+    """(stream URL, API base) for the SUB/WAVE station. Behind SUB/WAVE's bundled
+    proxy both share one origin: /stream.<fmt> and /api. Without it, the
+    controller (:7701) and Icecast (:7702) are separate, hence the overrides."""
+    base = str(gget(settings, "subwave_url") or "").strip().rstrip("/")
+    fmt = str(gget(settings, "subwave_format") or "mp3")
+    fmt = fmt if fmt in SUBWAVE_FORMATS else "mp3"
+    stream = str(gget(settings, "subwave_stream_url") or "").strip() or f"{base}/stream.{fmt}"
+    api = (str(gget(settings, "subwave_api_url") or "").strip() or f"{base}/api").rstrip("/")
+    password = str(gget(settings, "subwave_password") or "")
+    if password:
+        # Icecast listener auth: HTTP Basic with the station password (any user name)
+        parts = urllib.parse.urlsplit(stream)
+        netloc = f"listener:{urllib.parse.quote(password, safe='')}@{parts.hostname or ''}"
+        if parts.port:
+            netloc += f":{parts.port}"
+        stream = urllib.parse.urlunsplit((parts.scheme, netloc, parts.path, parts.query, ""))
+    return stream, api
 
 
 def ma_ready(settings):
@@ -413,6 +447,16 @@ def build_worker_config(settings, n, *, code_dir, data_dir, port, token, channel
                 "override": str(ch["sxm_station"] or "").strip(),
                 "delay": _int(gget(settings, "stl_delay")) if delay in ("", None) else _int(delay),
             }
+    elif audio == "subwave":
+        if not subwave_ready(settings):
+            raise ValueError("SUB/WAVE station URL is not set")
+        stream, api = subwave_endpoints(settings)
+        cfg["audio"] = {"kind": "live", "url": stream}
+        if not str(gget(settings, "subwave_url")).strip() and not str(gget(settings, "subwave_api_url")).strip():
+            api = None
+        if api:
+            cfg["metadata"] = {"kind": "subwave", "api": api, "delay": _int(gget(settings, "subwave_delay")),
+                               "label": str(gget(settings, "subwave_label") or "SUB/WAVE")}
     elif audio == "crackle":
         cfg["audio"] = {"kind": "crackle"}
         cfg["crackle"]["volume"] = 1.0
@@ -444,6 +488,7 @@ def describe_channel(settings, n):
     audio = {
         "subsonic": f"music from {gget(settings, 'subsonic_label') or 'Subsonic'}",
         "ma": "music from Music Assistant",
+        "subwave": f"{gget(settings, 'subwave_label') or 'SUB/WAVE'} radio",
         "channel": "audio from another channel",
         "video": "its own sound",
         "crackle": "a crackling fire",

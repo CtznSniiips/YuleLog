@@ -10,7 +10,8 @@ Each YuleLog channel mixes:
 | A built-in **stone** or **red brick** fireplace | **Navidrome / Subsonic**: whole library, playlists, genres or starred tracks, filtered by rating and year |
 | A video you downloaded into YuleLog, or any file path / URL | **Music Assistant**: playlists, genres, favorites, or any item (Spotify, Tidal, radio...) |
 | Any **Dispatcharr channel** | **Another Dispatcharr channel's audio** (e.g. a SiriusXM holiday station) |
-| An uploaded image, or black | The video's own sound, a crackling fire, or nothing |
+| An uploaded image, or black | **SUB/WAVE** AI radio, with the DJ's track info and album art |
+| | The video's own sound, a crackling fire, or nothing |
 
 A soft fire crackle can be mixed under any of them.
 
@@ -46,6 +47,12 @@ queue or change music from the Music Assistant app. "When the channel starts" de
 that player's queue, always starts the channel's selection, or leaves it to you. YuleLog connects to Music
 Assistant's SlimProto port (3483) from the Dispatcharr host. By default it plays at full level so the TV's
 volume is the one you use; turn on *Follow Music Assistant's volume* to use the Music Assistant slider.
+
+**SUB/WAVE.** Enter the address you open your [SUB/WAVE](https://github.com/perminder-klair/subwave) station
+at, and the station password if it's private. Pick the stream format (MP3 always works; AAC, Opus and FLAC
+must be enabled in SUB/WAVE's admin). The overlay shows the track and album art, or the DJ while they talk.
+Without SUB/WAVE's bundled proxy, fill in the stream URL (`http://host:7702/stream.mp3`) and API URL
+(`http://host:7701`) overrides.
 
 **SiriusXM now playing.** Nothing to set up for the free community feed. When a channel's audio comes from a
 Dispatcharr channel, YuleLog matches that channel's name to a station (`SXM | Holly`, `US: SiriusXM Holly HD`

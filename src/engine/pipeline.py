@@ -310,6 +310,12 @@ class Channel:
                                clock=self.clock,
                                latency=getattr(pcm_source, "buffered_secs", None)).start()
             self.parts.append(feed)
+        elif meta.get("kind") == "subwave":
+            from .subwave import SubwaveFeed
+            feed = SubwaveFeed(meta["api"], nowplaying=self.nowplaying, clock=self.clock,
+                               latency=getattr(pcm_source, "buffered_secs", None),
+                               delay_secs=meta.get("delay", 0), label=meta.get("label") or "SUB/WAVE").start()
+            self.parts.append(feed)
 
         audio_cfg = dict(cfg["audio"])
         if pcm_source is not None:

@@ -162,7 +162,7 @@ class Plugin:
 
     def _test(self, settings):
         c = _cfg()
-        from .engine import musicassistant, stellar, subsonic
+        from .engine import httputil, musicassistant, stellar, subsonic
         lines, failed = [], False
         if c.subsonic_ready(settings):
             try:
@@ -192,6 +192,40 @@ class Plugin:
             except OSError as exc:
                 failed = True
                 lines.append(f"Music Assistant SlimProto {host}:{port}: {exc}")
+        if c.subwave_ready(settings):
+            import urllib.error
+            from .engine import subwave as _sw
+            stream, api = c.subwave_endpoints(settings)
+            try:
+                payload = httputil.get_json(f"{api}/now-playing", timeout=10)
+                track = _sw.track_from_payload(payload, api)
+                online = payload.get("streamOnline")
+                lines.append("SUB/WAVE: connected" + ("" if online is not False else " (stream is offline)") +
+                             (f", now playing {track.title}" + (f" by {track.artist}" if track.artist else "")
+                              if track else ""))
+            except Exception as exc:
+                failed = True
+                lines.append(f"SUB/WAVE now playing: {exc}")
+            try:
+                req = urllib.request.Request(stream, headers={"User-Agent": httputil.USER_AGENT})
+                parts = urllib.parse.urlsplit(stream)
+                if parts.password is not None:
+                    import base64
+                    token = base64.b64encode(f"{urllib.parse.unquote(parts.username or '')}:"
+                                             f"{urllib.parse.unquote(parts.password)}".encode()).decode()
+                    req = urllib.request.Request(httputil._redact(stream), headers={
+                        "User-Agent": httputil.USER_AGENT, "Authorization": f"Basic {token}"})
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    resp.read(4096)
+                lines.append(f"SUB/WAVE stream: OK ({httputil._redact(stream)})")
+            except urllib.error.HTTPError as exc:
+                failed = True
+                hint = " (wrong or missing station password)" if exc.code == 401 else (
+                    " (that format isn't enabled in SUB/WAVE)" if exc.code == 404 else "")
+                lines.append(f"SUB/WAVE stream: HTTP {exc.code}{hint}")
+            except Exception as exc:
+                failed = True
+                lines.append(f"SUB/WAVE stream: {exc}")
         uses_sxm = []
         for n in range(1, c.channel_count(settings) + 1):
             ch = c.channel(settings, n)
