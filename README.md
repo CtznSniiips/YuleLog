@@ -7,7 +7,7 @@ Each YuleLog channel mixes:
 
 | Video | Audio |
 |---|---|
-| The built-in **YuleLog hearth** (a seamless, original fireplace loop) | **Navidrome / Subsonic**: whole library, playlists, genres or starred tracks, filtered by rating and year |
+| The built-in **YuleLog hearth**, plain or **holiday** (garland, twinkle lights, stockings): original 1080p loops | **Navidrome / Subsonic**: whole library, playlists, genres or starred tracks, filtered by rating and year |
 | A video you downloaded into YuleLog, or any file path / URL | **Music Assistant**: playlists, genres, favorites, or any item (Spotify, Tidal, radio...) |
 | Any **Dispatcharr channel** | **Another Dispatcharr channel's audio** (e.g. a SiriusXM holiday station) |
 | An uploaded image, or black | The video's own sound, a crackling fire, or nothing |
@@ -66,8 +66,8 @@ of using the free feed.
 
 ## Fireplace footage
 
-The built-in hearth is procedurally rendered by `tools/render_hearth.c`, so it ships under YuleLog's MIT
-license. To use your own videos (any size or format FFmpeg can read), use any of these, then click
+The built-in hearths are procedurally drawn and animated by `tools/hearth_scene.py` and
+`tools/render_hearth.c`, so they ship under YuleLog's MIT license. To use your own videos (any size or format FFmpeg can read), use any of these, then click
 **Reload Video List**:
 
 - **Upload page**: turn on *Video upload page* under *Fireplace videos* and restart Dispatcharr. Open

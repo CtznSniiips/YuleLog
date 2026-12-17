@@ -49,7 +49,8 @@ def channel_options():
 
 
 def video_options(data_dir, settings=None):
-    opts = [{"value": _config.BUILTIN_VIDEO, "label": "YuleLog hearth (built in)"}]
+    opts = [{"value": _config.BUILTIN_VIDEO, "label": "YuleLog hearth (built in)"},
+            {"value": _config.BUILTIN_HOLIDAY, "label": "YuleLog holiday hearth (built in)"}]
     for name in _config.library_videos(data_dir):
         opts.append({"value": f"lib:{name}", "label": f"Uploaded: {name}"})
     for rel in _config.folder_videos(_config.gget(settings or {}, "video_folder")):

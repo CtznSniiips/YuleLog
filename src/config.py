@@ -13,6 +13,7 @@ import urllib.parse
 MAX_CHANNELS = 8
 DEFAULT_PORT = 9393
 BUILTIN_VIDEO = "builtin:yulelog_hearth.mp4"
+BUILTIN_HOLIDAY = "builtin:yulelog_hearth_holiday.mp4"
 M3U_ACCOUNT_NAME = "YuleLog"
 EPG_SOURCE_NAME = "YuleLog"
 
