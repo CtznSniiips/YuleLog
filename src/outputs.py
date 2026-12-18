@@ -6,6 +6,7 @@ import html
 import json
 import logging
 import os
+import re
 import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -50,34 +51,48 @@ def _write_state(data_dir, state):
     _atomic_write(os.path.join(data_dir, STATE_FILE), json.dumps(state))
 
 
-LOGOS_DIR = os.environ.get("LOGOS_DIR", "/data/logos")
+_LOGO_VERSION_DIR = re.compile(r"^\d+-[0-9a-f]{8}$")
 
 
-def export_logos(settings, logos_dir=None):
-    """Copy each channel's logo into Dispatcharr's logo folder and remove copies
-    YuleLog no longer uses. Returns the folder, or None if it can't be written."""
-    logos_dir = logos_dir or LOGOS_DIR
-    target_dir = os.path.join(logos_dir, _config.LOGO_SUBDIR)
+def export_logos(settings, fs):
+    """Copy each channel's logo into Dispatcharr's watched logo directory, under
+    YuleLog's own ``yulelog/`` folder, and remove versions no longer used.
+
+    ``fs`` is the ``context["dispatcharr"]`` helper: ``ensure_directory("logos")``
+    finds/creates the directory (it requires the filesystem_write capability)
+    and ``remove_directory`` deletes old versions. Only folders YuleLog names
+    (``<channel>-<hash>``) are ever removed. Returns the logo directory, or
+    None if logos can't be copied (channels then fall back to the default URL)."""
+    if not fs or "ensure_directory" not in fs:
+        logger.warning("YuleLog: this Dispatcharr has no plugin directory helpers; channel logos not copied")
+        return None
     try:
-        os.makedirs(target_dir, exist_ok=True)
+        logos_dir = fs["ensure_directory"]("logos")
+        base = os.path.join(logos_dir, _config.LOGO_SUBDIR)
+        if os.path.isdir(base) and not os.path.islink(base) and any(
+                os.path.isfile(os.path.join(base, name)) for name in os.listdir(base)):
+            # 0.2.0/0.2.1 kept loose files here; start the folder over in the new layout
+            fs["remove_directory"](base)
+        os.makedirs(base, exist_ok=True)
         keep = set()
         for n in range(1, _config.channel_count(settings) + 1):
             if _config.custom_logo_url(settings, n):
                 continue
             src, dest = _config.logo_copy_path(settings, n, logos_dir)
-            keep.add(os.path.basename(dest))
+            keep.add(os.path.basename(os.path.dirname(dest)))
             if not os.path.isfile(dest):
-                # plain open() so Dispatcharr's write check (filesystem_write) applies
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
                 with open(src, "rb") as fin, open(dest + ".tmp", "wb") as fout:
                     fout.write(fin.read())
                 os.replace(dest + ".tmp", dest)
-        for name in os.listdir(target_dir):
-            path = os.path.join(target_dir, name)
-            if name.startswith("yulelog-") and name not in keep and os.path.isfile(path):
-                os.remove(path)
+        for name in os.listdir(base):
+            path = os.path.join(base, name)
+            if _LOGO_VERSION_DIR.match(name) and name not in keep and os.path.isdir(path) \
+                    and not os.path.islink(path):
+                fs["remove_directory"](path)
         return logos_dir
-    except OSError as exc:
-        logger.warning("YuleLog could not copy channel logos to %s: %s", target_dir, exc)
+    except (OSError, ValueError, PermissionError) as exc:
+        logger.warning("YuleLog could not copy channel logos: %s", exc)
         return None
 
 
@@ -106,7 +121,7 @@ def build_xmltv(settings, port, now=None, days=7, logos_dir=None):
     return "\n".join(out) + "\n"
 
 
-def publish(settings, data_dir, dispatch_internal):
+def publish(settings, data_dir, dispatch_internal, fs=None):
     """Write the playlist and guide, register them, start the refreshes."""
     from apps.epg.models import EPGSource
     from apps.m3u.models import M3UAccount
@@ -119,7 +134,7 @@ def publish(settings, data_dir, dispatch_internal):
             return {"status": "ok", "message": "A YuleLog refresh is already running; try again shortly."}
         m3u_path = os.path.join(data_dir, M3U_FILE)
         epg_path = os.path.join(data_dir, EPG_FILE)
-        logos_dir = export_logos(settings)
+        logos_dir = export_logos(settings, fs)
         _atomic_write(m3u_path, _config.m3u_content(settings, port, logos_dir))
         _atomic_write(epg_path, build_xmltv(settings, port, logos_dir=logos_dir))
         account, created = M3UAccount.objects.update_or_create(

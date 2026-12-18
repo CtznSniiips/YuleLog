@@ -119,7 +119,8 @@ class Plugin:
         if action == "publish":
             # no plugin reload here: a reload restarts the stream server and
             # would cut off every YuleLog channel that is playing
-            return _load("outputs").publish(settings, data_dir, context["dispatch_internal_task"])
+            return _load("outputs").publish(settings, data_dir, context["dispatch_internal_task"],
+                                            context.get("dispatcharr"))
         if action == "refresh_catalog":
             summary, errors = _load("catalog").refresh(settings, data_dir)
             if not summary and not errors:

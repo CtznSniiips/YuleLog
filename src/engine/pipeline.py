@@ -63,8 +63,8 @@ def _encoder_args(out, encoder, variant=None):
             "-profile:v", "high", "-keyint_min", str(fps), "-sc_threshold", "0", *common]
 
 
-def _probe_cache_path():
-    return os.path.join(tempfile.gettempdir(), "yulelog-encoders.json")
+def _probe_cache_path(out=None):
+    return (out or {}).get("probe_cache") or os.path.join(tempfile.gettempdir(), "yulelog-encoders.json")
 
 
 def probe_encoder(out, encoder, variant=None, *, ttl=6 * 3600):
@@ -73,7 +73,7 @@ def probe_encoder(out, encoder, variant=None, *, ttl=6 * 3600):
     w, h, fps = int(out["width"]), int(out["height"]), int(out["fps"])
     device = out.get("vaapi_device") or "/dev/dri/renderD128"
     key = f"{encoder}|{variant}|{device}|{w}x{h}@{fps}|{out['video_kbps']}"
-    path = _probe_cache_path()
+    path = _probe_cache_path(out)
     try:
         with open(path, encoding="utf-8") as fh:
             cache = json.load(fh)

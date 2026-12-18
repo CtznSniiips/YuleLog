@@ -191,7 +191,9 @@ def logo_copy_path(settings, n, logos_dir):
     with open(src, "rb") as fh:
         digest = hashlib.sha1(fh.read()).hexdigest()[:8]
     ext = os.path.splitext(src)[1].lower() or ".png"
-    return src, os.path.join(logos_dir, LOGO_SUBDIR, f"yulelog-{n}-{digest}{ext}")
+    # one folder per logo version, so an old one can be removed with
+    # Dispatcharr's remove_directory helper (it only removes directories)
+    return src, os.path.join(logos_dir, LOGO_SUBDIR, f"{n}-{digest}", f"yulelog-{n}{ext}")
 
 
 def logo_url(settings, n, port, logos_dir=None):
@@ -358,6 +360,7 @@ def build_worker_config(settings, n, *, code_dir, data_dir, port, token, channel
             "video_kbps": max(500, _int(gget(settings, "video_bitrate"), 4500)),
             "audio_kbps": _int(gget(settings, "audio_bitrate"), 192) or 192,
             "encoder": str(gget(settings, "video_encoder")),
+            "probe_cache": os.path.join(data_dir, "encoder-probes.json") if data_dir else "",
             "preset": str(gget(settings, "x264_preset")),
             "vaapi_device": str(gget(settings, "vaapi_device")),
         },

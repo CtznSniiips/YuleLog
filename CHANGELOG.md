@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.2 - 2026-12-18
+
+- Channel logos use Dispatcharr's plugin directory helpers instead of a hard-coded `/data/logos`:
+  `context["dispatcharr"]["ensure_directory"]("logos")` to find the watched logo directory and `remove_directory`
+  to delete logo versions no longer in use. Each version now lives in its own folder
+  (`/data/logos/yulelog/<channel>-<hash>/`); the loose files earlier versions left there are cleared once.
+- The cached hardware-encoder test results moved from the system temp folder into the plugin's data directory.
+
 ## 0.2.1 - 2026-12-18
 
 - Plugin sandbox: TCP connections (Music Assistant's SlimProto port and the connection test) go through
