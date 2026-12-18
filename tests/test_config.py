@@ -154,22 +154,33 @@ def test_profile_selection():
 
 
 def test_logo_copies(tmp_path):
+    import fakes
     from yulelog import outputs
-    logos = tmp_path / "logos"
+    fs = fakes.dispatcharr_fs(tmp_path / "data")
+    logos = tmp_path / "data" / "logos"
+    # loose files from 0.2.0/0.2.1 are cleared away, other people's logos are not touched
+    (logos / "yulelog").mkdir(parents=True)
+    (logos / "yulelog" / "yulelog-1-0123abcd.png").write_bytes(b"old")
+    (logos / "someone-else.png").write_bytes(b"theirs")
     up = tmp_path / "den.jpg"
     up.write_bytes(b"\xff\xd8 fake jpeg")
     s = base(channel_count="3", ch1_logo=str(up), ch3_logo_url="https://x/a.png")
-    assert outputs.export_logos(s, str(logos)) == str(logos)
+    assert outputs.export_logos(s, fs) == str(logos)
+    assert (logos / "someone-else.png").exists() and not (logos / "yulelog" / "yulelog-1-0123abcd.png").exists()
     u1, u2 = c.logo_url(s, 1, 9393, str(logos)), c.logo_url(s, 2, 9393, str(logos))
-    assert u1.startswith(f"{logos}/yulelog/yulelog-1-") and u1.endswith(".jpg")
+    assert u1.startswith(f"{logos}/yulelog/1-") and u1.endswith("/yulelog-1.jpg")
     assert open(u1, "rb").read() == up.read_bytes()
     assert open(u2, "rb").read()[:4] == b"\x89PNG"                      # bundled YuleLog logo
     assert c.logo_url(s, 3, 9393, str(logos)) == "https://x/a.png"
     up.write_bytes(b"\xff\xd8 another jpeg")                            # replaced logo -> new path, old copy removed
-    outputs.export_logos(s, str(logos))
+    outputs.export_logos(s, fs)
     new1 = c.logo_url(s, 1, 9393, str(logos))
     assert new1 != u1 and os.path.isfile(new1) and not os.path.exists(u1)
-    assert sorted(os.listdir(logos / "yulelog")) == sorted([os.path.basename(new1), os.path.basename(u2)])
+    assert sorted(os.listdir(logos / "yulelog")) == sorted(
+        [os.path.basename(os.path.dirname(new1)), os.path.basename(os.path.dirname(u2))])
+    assert fs["removed"][0] == f"{logos}/yulelog"                         # the old loose-file layout, once
+    assert all(p.startswith(f"{logos}/yulelog/") for p in fs["removed"][1:]) and len(fs["removed"]) == 2
+    assert outputs.export_logos(s, None) is None                          # no helpers: nothing written
     m3u = c.m3u_content(s, 9393, str(logos))
     assert f'tvg-logo="{new1}"' in m3u
 

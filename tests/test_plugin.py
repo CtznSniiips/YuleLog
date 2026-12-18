@@ -4,6 +4,8 @@ import json
 import sys
 import types
 
+import fakes
+
 import yulelog
 from yulelog import outputs
 
@@ -49,8 +51,6 @@ class _GroupRows:
 
 
 def fake_django(monkeypatch):
-    import tempfile
-    monkeypatch.setattr(outputs, "LOGOS_DIR", tempfile.mkdtemp(prefix="yulelog-logos-"))
     m3u, epg, groups = _Manager(), _Manager(), {}
     mods = {
         "apps": types.ModuleType("apps"),
@@ -88,13 +88,14 @@ def test_publish_and_refresh_sequence(monkeypatch, tmp_path):
 
     plugin = yulelog.Plugin()
     settings = {"channel_count": "2", "server_port": 9400}
+    fs = fakes.dispatcharr_fs(tmp_path / "shared")
     result = plugin.run("publish", {}, {"settings": settings, "data_dir": str(tmp_path),
-                                        "dispatch_internal_task": dispatch})
+                                        "dispatch_internal_task": dispatch, "dispatcharr": fs})
     assert result["status"] == "ok" and "_dispatcharr" not in result   # no reload: it would cut off live streams
     assert m3u.rows["YuleLog"].file_path.endswith("yulelog.m3u")
     m3u_text = (tmp_path / "yulelog.m3u").read_text()
     assert "http://127.0.0.1:9400/stream/2" in m3u_text
-    assert f'tvg-logo="{outputs.LOGOS_DIR}/yulelog/yulelog-1-' in m3u_text
+    assert f'tvg-logo="{tmp_path}/shared/logos/yulelog/1-' in m3u_text
     assert dispatched == [("apps.epg.tasks.refresh_epg_data", [epg.rows["YuleLog"].id])]
     # guide done -> playlist refresh
     outputs.advance(str(tmp_path), dispatch, lambda tid: _Task())

@@ -174,3 +174,27 @@ def grab_frame(ts_path, dest, from_end=1.5):
                           "-frames:v", "1", "-y", str(dest)], capture_output=True, text=True)
     assert os.path.isfile(dest), f"no frame at {at:.2f}s of {dur}s: {res.stderr[-500:]}"
     return dest
+
+
+def dispatcharr_fs(root, data_dir=None):
+    """Stand-in for Dispatcharr's context["dispatcharr"] directory helpers
+    (apps/plugins/filesystem.py): watched directories under ``root``, and a
+    remove_directory that only removes trees inside them or the data dir."""
+    import shutil
+    roots = {name: os.path.join(str(root), name) for name in ("logos", "m3u", "epg")}
+    removed = []
+
+    def ensure_directory(name):
+        os.makedirs(roots[name], exist_ok=True)
+        return roots[name]
+
+    def remove_directory(path):
+        path = os.path.abspath(path)
+        allowed = list(roots.values()) + ([os.path.abspath(data_dir)] if data_dir else [])
+        if path in allowed or not any(os.path.commonpath((r, path)) == r for r in allowed):
+            raise ValueError(f"not removable: {path}")
+        removed.append(path)
+        shutil.rmtree(path)
+
+    return {"directories": roots, "ensure_directory": ensure_directory,
+            "remove_directory": remove_directory, "removed": removed}
