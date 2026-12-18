@@ -1,6 +1,7 @@
 """Tiny HTTP helpers on top of urllib (no third-party dependencies)."""
 
 import json
+import socket
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -78,3 +79,21 @@ def _redact(url):
 
 
 redact = _redact
+
+
+def tcp_connect(host, port, timeout=None):
+    """Open a TCP connection like socket.create_connection, but through the
+    socket.socket constructor so Dispatcharr's plugin sandbox can check the
+    plugin's outbound_network capability (create_connection skips that)."""
+    error = None
+    for family, kind, proto, _name, addr in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM):
+        sock = socket.socket(family, kind, proto)
+        try:
+            if timeout is not None:
+                sock.settimeout(timeout)
+            sock.connect(addr)
+            return sock
+        except OSError as exc:
+            error = exc
+            sock.close()
+    raise error or OSError(f"could not resolve {host}")

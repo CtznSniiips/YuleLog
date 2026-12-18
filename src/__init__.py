@@ -4,7 +4,6 @@ import http.client
 import json
 import logging
 import os
-import socket
 import time
 import urllib.parse
 import urllib.request
@@ -183,7 +182,7 @@ class Plugin:
                 lines.append(f"Music Assistant: {exc}")
             host, port = c.ma_slim_host(settings), c._int(c.gget(settings, "ma_slimproto_port"), 3483)
             try:
-                socket.create_connection((host, port), timeout=5).close()
+                httputil.tcp_connect(host, port, timeout=5).close()
                 lines.append(f"Music Assistant SlimProto {host}:{port}: reachable")
             except ConnectionRefusedError:
                 failed = True

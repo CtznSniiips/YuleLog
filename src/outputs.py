@@ -6,7 +6,6 @@ import html
 import json
 import logging
 import os
-import shutil
 import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -68,7 +67,9 @@ def export_logos(settings, logos_dir=None):
             src, dest = _config.logo_copy_path(settings, n, logos_dir)
             keep.add(os.path.basename(dest))
             if not os.path.isfile(dest):
-                shutil.copyfile(src, dest + ".tmp")
+                # plain open() so Dispatcharr's write check (filesystem_write) applies
+                with open(src, "rb") as fin, open(dest + ".tmp", "wb") as fout:
+                    fout.write(fin.read())
                 os.replace(dest + ".tmp", dest)
         for name in os.listdir(target_dir):
             path = os.path.join(target_dir, name)
