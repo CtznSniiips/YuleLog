@@ -84,9 +84,59 @@ YuleLog ships two short fireplace loops (stone and red brick). To use your own v
 - **Upload page**: turn on *Video upload page* under *Fireplace videos* and restart Dispatcharr. Open
   `http://<dispatcharr-host>:9394/`, sign in with a Dispatcharr admin account, and drag videos in. If Dispatcharr
   runs in Docker with port mappings (not host networking), publish port 9394 as well.
-- **Video folder**: mount a folder into the Dispatcharr container and enter its path; videos up to two
-  folders deep are listed.
+- **Video folder**: point YuleLog at a folder of your own (see below). Best for large files.
 - **Download**: paste a direct video link into *Video URL to download* and click **Download Video**.
+
+Videos added with the upload page or download go into YuleLog's own data directory
+(`/data/plugins/_data/…/videos`) and are listed as *Uploaded:*. That folder belongs to the plugin, so keep large
+or hard-to-replace videos in a video folder instead.
+
+### Setting up a video folder
+
+There is no video folder by default: *Video folder* under *Fireplace videos* starts empty. It must be a path
+**inside the Dispatcharr container**. Two ways to get one:
+
+- **Use Dispatcharr's existing `/data` volume (no new mount).** `/data` is already mapped to a folder on the
+  host (on Unraid usually `/mnt/user/appdata/dispatcharr`). Create `yulelog-videos` there, copy your videos in,
+  and set *Video folder* to `/data/yulelog-videos`.
+- **Mount a share** if you'd rather keep big files elsewhere (for example on the array instead of an appdata
+  cache drive). Add a path to the Dispatcharr container, such as container `/yulelog-videos` → host
+  `/mnt/user/Media/Yule Log` (read-only is fine), restart the container, and set *Video folder* to
+  `/yulelog-videos`. With Docker Compose that's a volume line like `- /mnt/user/Media/Yule Log:/yulelog-videos:ro`.
+
+Then save the settings and click **Reload Video List**: the video choices are built when the plugin loads, so new
+files only show up after a reload. Each channel's *Video* list shows them as *Folder: name.mp4*. Files up to two
+folders deep are listed; add more any time and reload again.
+
+### Preparing your own video
+
+YuleLog decodes the file and re-encodes it for every stream at the output settings you choose, so the source
+doesn't need to be large. For long or combined videos, a 1920×1080, 30 fps file with no audio track (YuleLog adds
+music or crackle) at about 2.5 Mbps H.264 or 1.5 Mbps H.265 looks the same on the channel as a much bigger one.
+Re-encoding at a higher bitrate than the source only makes the file bigger, not better. H.265 saves about a third
+of the space and is decoded on the CPU, which is a small load for one channel.
+
+To join several clips with crossfades in one pass (example for four 1080p-or-smaller clips, using an NVIDIA card;
+use `-c:v libx265 -crf 26` instead of the `hevc_nvenc` options without one):
+
+```bash
+ffmpeg -i a.mp4 -i b.mp4 -i c.mp4 -i d.mp4 -filter_complex "
+  [0:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p,settb=AVTB[v0];
+  [1:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p,settb=AVTB[v1];
+  [2:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p,settb=AVTB[v2];
+  [3:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p,settb=AVTB[v3];
+  [v0][v1]xfade=transition=fade:duration=2.5:offset=OFFSET1[x1];
+  [x1][v2]xfade=transition=fade:duration=2.5:offset=OFFSET2[x2];
+  [x2][v3]xfade=transition=fade:duration=2.5:offset=OFFSET3[vout]" \
+  -map "[vout]" -an -c:v hevc_nvenc -preset p6 -rc vbr -b:v 1500k -maxrate 3M -bufsize 6M \
+  -g 60 -tag:v hvc1 -movflags +faststart combined.mp4
+```
+
+Each `OFFSET` is where that fade starts: OFFSET1 = length of a − 2.5, OFFSET2 = OFFSET1 + length of b − 2.5,
+OFFSET3 = OFFSET2 + length of c − 2.5 (lengths in seconds, from
+`ffprobe -v error -show_entries format=duration -of csv=p=0 a.mp4`). If the clips already share the same codec,
+size and frame rate and hard cuts are fine, `ffmpeg -f concat -safe 0 -i list.txt -c copy -an combined.mp4`
+joins them in minutes without re-encoding (or use MKVToolNix's *Append files* / LosslessCut's *Merge*).
 
 Good sources to download from yourself (check each file's license page first):
 
