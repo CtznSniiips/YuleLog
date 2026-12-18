@@ -23,7 +23,9 @@ Requires **Dispatcharr 0.34.0 or later** (plugin manifest v2).
 
 ## Install
 
-1. Download `yulelog-<version>.zip` from Releases, or build it with `./package.sh`.
+Click "Find Plugins" in dispatcharr's webui, search for `YuleLog`, and hit the Install button
+
+1. Download `yulelog-<version>.zip` from Releases
 2. In Dispatcharr, open **Plugins**, click **Import**, choose the zip, then enable YuleLog and approve its
    capabilities. It runs a loopback-only stream server, so **restart Dispatcharr once** after approving.
 3. Open YuleLog's settings, set things up (below), click **Save**, then **Create / Update Channels**.
@@ -66,16 +68,6 @@ uses the YuleLog logo. *Channel profiles* picks which Dispatcharr channel profil
 default). Click **Create / Update Channels** after changing a logo or profiles. YuleLog copies logos into
 Dispatcharr's logo folder (`/data/logos/yulelog/`), because Dispatcharr won't load logos from localhost URLs.
 
-## Channel recipes
-
-- **Classic Yule log**: Video *Stone fireplace*, Audio *Crackling fire only*.
-- **Fireplace + holiday playlist**: Video *Stone fireplace*, Audio *Navidrome / Subsonic*, Music *Selected
-  playlists* (pick yours), crackle *Soft*, overlay *When the track changes*.
-- **Fireplace + SiriusXM Holly**: Audio *Another Dispatcharr channel* (your SXM Holly channel), SiriusXM now
-  playing *On*.
-- **Your favorite channel's video with different music**: Video *A Dispatcharr channel*, Audio *Music
-  Assistant*.
-
 ## Fireplace footage
 
 YuleLog ships two short fireplace loops (stone and red brick). To use your own videos (any size or format FFmpeg can read), use any of these, then click
@@ -97,10 +89,9 @@ There is no video folder by default: *Video folder* under *Fireplace videos* sta
 **inside the Dispatcharr container**. Two ways to get one:
 
 - **Use Dispatcharr's existing `/data` volume (no new mount).** `/data` is already mapped to a folder on the
-  host (on Unraid usually `/mnt/user/appdata/dispatcharr`). Create `yulelog-videos` there, copy your videos in,
+  host. Create `yulelog-videos` there, copy your videos in,
   and set *Video folder* to `/data/yulelog-videos`.
-- **Mount a share** if you'd rather keep big files elsewhere (for example on the array instead of an appdata
-  cache drive). Add a path to the Dispatcharr container, such as container `/yulelog-videos` → host
+- **Mount a share** if you'd rather keep big files elsewhere. Add a path to the Dispatcharr container, such as container `/yulelog-videos` → host
   `/mnt/user/Media/Yule Log` (read-only is fine), restart the container, and set *Video folder* to
   `/yulelog-videos`. With Docker Compose that's a volume line like `- /mnt/user/Media/Yule Log:/yulelog-videos:ro`.
 
@@ -115,28 +106,6 @@ doesn't need to be large. For long or combined videos, a 1920×1080, 30 fps file
 music or crackle) at about 2.5 Mbps H.264 or 1.5 Mbps H.265 looks the same on the channel as a much bigger one.
 Re-encoding at a higher bitrate than the source only makes the file bigger, not better. H.265 saves about a third
 of the space and is decoded on the CPU, which is a small load for one channel.
-
-To join several clips with crossfades in one pass (example for four 1080p-or-smaller clips, using an NVIDIA card;
-use `-c:v libx265 -crf 26` instead of the `hevc_nvenc` options without one):
-
-```bash
-ffmpeg -i a.mp4 -i b.mp4 -i c.mp4 -i d.mp4 -filter_complex "
-  [0:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p,settb=AVTB[v0];
-  [1:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p,settb=AVTB[v1];
-  [2:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p,settb=AVTB[v2];
-  [3:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p,settb=AVTB[v3];
-  [v0][v1]xfade=transition=fade:duration=2.5:offset=OFFSET1[x1];
-  [x1][v2]xfade=transition=fade:duration=2.5:offset=OFFSET2[x2];
-  [x2][v3]xfade=transition=fade:duration=2.5:offset=OFFSET3[vout]" \
-  -map "[vout]" -an -c:v hevc_nvenc -preset p6 -rc vbr -b:v 1500k -maxrate 3M -bufsize 6M \
-  -g 60 -tag:v hvc1 -movflags +faststart combined.mp4
-```
-
-Each `OFFSET` is where that fade starts: OFFSET1 = length of a − 2.5, OFFSET2 = OFFSET1 + length of b − 2.5,
-OFFSET3 = OFFSET2 + length of c − 2.5 (lengths in seconds, from
-`ffprobe -v error -show_entries format=duration -of csv=p=0 a.mp4`). If the clips already share the same codec,
-size and frame rate and hard cuts are fine, `ffmpeg -f concat -safe 0 -i list.txt -c copy -an combined.mp4`
-joins them in minutes without re-encoding (or use MKVToolNix's *Append files* / LosslessCut's *Merge*).
 
 Good sources to download from yourself (check each file's license page first):
 
@@ -167,26 +136,8 @@ channel falls back to the CPU encoder.
   the log. The Dispatcharr host must also reach Music Assistant's stream port (8097 by default).
 - **Changed the number of channels**: Save, then **Create / Update Channels** (it reloads the settings page).
 
-## Development
-
-```bash
-pip install pytest numpy pillow gevent aioslimproto
-python -m pytest -q
-```
-
-The tests drive real FFmpeg workers against fake Subsonic, Music Assistant (JSON-RPC plus the real
-`aioslimproto` server Music Assistant uses), StellarTunerLog and Dispatcharr channel sources. `tools/`
-regenerates the bundled media and logo.
-
 ## Credits
 
 Built on ideas and code from [Dispatcharr Multiview](https://github.com/swvn-dispatch/dispatcharr-multiview)
 (MIT). Overlay font: Inter (SIL OFL). See [NOTICE.md](NOTICE.md). StellarTunerLog is an independent,
 fan-operated service not affiliated with Sirius XM Radio Inc.
-
-## Releasing
-
-Releases are made by hand from GitHub: **Actions > Release > Run workflow**. Leave *Version* blank to release
-the version in `src/plugin.json`, or enter a new one (the workflow commits the bump). It runs the tests, builds
-`yulelog-<version>.zip` with `package.sh`, tags `v<version>` and publishes a release with the zip attached,
-using that version's section of `CHANGELOG.md` as the notes. Options: pre-release, draft, skip tests.
