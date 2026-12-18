@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1 - 2026-12-18
+
+- Plugin sandbox: TCP connections (Music Assistant's SlimProto port and the connection test) go through
+  `socket.socket` so Dispatcharr's `outbound_network` check applies, instead of `socket.create_connection`,
+  which bypassed it (flagged by the plugin registry's CodeQL scan).
+- Declares the `filesystem_write` capability, needed to copy channel logos into `/data/logos/yulelog/`, and
+  copies them with `open()` so Dispatcharr's write check applies.
+
 ## 0.2.0 - 2026-12-17
 
 - New audio source: SUB/WAVE radio. Plays the station's Icecast stream (MP3, AAC, Opus or FLAC; private

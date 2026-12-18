@@ -15,6 +15,7 @@ import threading
 import time
 
 from .audio import BYTES_PER_SEC, CHUNK_BYTES, Decoder, PcmBuffer, silence
+from .httputil import tcp_connect
 
 log = logging.getLogger("yulelog.slimproto")
 
@@ -83,7 +84,7 @@ class _Session:
     def _run(self):
         player = self.player
         try:
-            self.sock = socket.create_connection((self.host, self.port), timeout=15)
+            self.sock = tcp_connect(self.host, self.port, timeout=15)
             self.sock.sendall(self.httpreq)
             header = bytearray()
             while b"\r\n\r\n" not in header:
@@ -256,7 +257,7 @@ class SlimprotoPlayer:
         backoff = 1
         while not self._stop.is_set():
             try:
-                sock = socket.create_connection((self.host, self.port), timeout=10)
+                sock = tcp_connect(self.host, self.port, timeout=10)
                 sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
                 sock.settimeout(None)
                 self._sock = sock
