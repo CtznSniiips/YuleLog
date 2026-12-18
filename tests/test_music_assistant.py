@@ -130,12 +130,10 @@ def test_music_assistant_channel(tmp_path):
     seg = a[int(loud[0] * 8000) + 4000:int(loud[0] * 8000) + 8000]
     assert abs(np.argmax(np.abs(np.fft.rfft(seg))) * 8000 / len(seg) - 440) < 5
     frame = tmp_path / "f.png"
-    subprocess.run(["ffmpeg", "-loglevel", "error", "-sseof", "-2", "-i", str(out), "-frames:v", "1",
-                    "-y", str(frame)], check=True)
+    fakes.grab_frame(out, frame, 2)
     from PIL import Image
     im = Image.open(frame).convert("RGB")
     # the panel (top right) is dark and its album art (red, c1.png) is visible
     reds = sum(1 for x in range(820, 1240, 4) for y in range(40, 160, 4)
                if (lambda p: p[0] > 150 and p[1] < 60)(im.getpixel((x, y))))
     assert reds > 20, "album art from Music Assistant should be on screen"
-    im.save("/tmp/ma_overlay_check.png")

@@ -45,5 +45,4 @@ def test_live_video_with_music_and_overlay(tmp_path, live_ts):  # noqa: F811
     import numpy as np
     seq = tones(np.frombuffer(pcm, dtype="<i2").astype(float))
     assert 440 in seq and 660 in seq, seq
-    subprocess.run(["ffmpeg", "-loglevel", "error", "-sseof", "-2", "-i", str(out), "-frames:v", "1", "-y",
-                    "/tmp/live_music_check.png"], check=True)
+    fakes.grab_frame(out, tmp_path / "frame.png", 2)

@@ -13,6 +13,7 @@
 - Live channel audio goes through a jitter buffer that holds Dispatcharr's large data blocks (often 10 s+ of
   audio each) instead of dropping most of each one, which caused constant skipping. StellarTunerLog track
   changes are delayed by the buffered amount so the overlay stays in step.
+  The first title after tuning in shows straight away.
 - Create / Update Channels no longer reloads the plugin, which was cutting off every playing YuleLog channel.
 - Faster, cleaner shutdown on plugin updates; the restarted server waits for its port instead of failing.
 - Channel profiles: choose which Dispatcharr channel profiles show each YuleLog channel (default: all).

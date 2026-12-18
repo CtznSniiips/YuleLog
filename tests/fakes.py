@@ -160,3 +160,17 @@ class _Paced(BaseHTTPRequestHandler):
 
 def paced(payload, seconds, delay=0, burst=0):
     return serve(_Paced, payload=payload, seconds=seconds, delay=delay, burst=burst)
+
+
+def grab_frame(ts_path, dest, from_end=1.5):
+    """Save one frame from near the end of a recorded MPEG-TS. Seeks after
+    decoding from the start (-ss after -i), which works on a stream that was
+    cut off mid-packet, unlike -sseof on some ffmpeg builds."""
+    import subprocess
+    dur = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                          str(ts_path)], capture_output=True, text=True).stdout.strip()
+    at = max(0.0, float(dur or 0) - from_end)
+    res = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(ts_path), "-ss", f"{at:.2f}",
+                          "-frames:v", "1", "-y", str(dest)], capture_output=True, text=True)
+    assert os.path.isfile(dest), f"no frame at {at:.2f}s of {dur}s: {res.stderr[-500:]}"
+    return dest
