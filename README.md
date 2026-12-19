@@ -83,6 +83,11 @@ Videos added with the upload page or download go into YuleLog's own data directo
 (`/data/plugins/_data/…/videos`) and are listed as *Uploaded:*. That folder belongs to the plugin, so keep large
 or hard-to-replace videos in a video folder instead.
 
+**Random start.** Each channel's *Start the video at a random point* (on by default) begins video files a minute
+or longer at a random spot each time the channel starts, so a long video doesn't always open the same way. It
+then plays to the end and carries on from the beginning, so the whole video still plays in order. Short loops
+(like the built-in ones) always start at the beginning.
+
 ### Setting up a video folder
 
 There is no video folder by default: *Video folder* under *Fireplace videos* starts empty. It must be a path

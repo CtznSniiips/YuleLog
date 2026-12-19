@@ -238,6 +238,10 @@ def _channel_fields(n, settings, ch_opts, vid_opts, pl_opts, genre_opts, prof_op
          "default": "_none", "options": ch_opts, "help_text": "Used when Video is 'A Dispatcharr channel'."},
         {"id": k("video_custom"), "label": "Video file path or URL", "type": "string", "section": sec,
          "default": "", "help_text": "Used when Video is 'Video file path or URL'. Files loop; live URLs play as-is."},
+        {"id": k("video_random"), "label": "Start the video at a random point", "type": "boolean",
+         "section": sec, "default": C["video_random"],
+         "help_text": "For video files a minute or longer: each time the channel starts it picks a random spot, "
+                      "then plays to the end and carries on from the beginning."},
         {"id": k("video_image"), "label": "Background image", "type": "file", "section": sec,
          "accept": ".png,.jpg,.jpeg,.webp", "max_size": 20 * 1024 * 1024,
          "help_text": "Used when Video is 'Uploaded image'."},

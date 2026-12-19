@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.3 - 2026-12-19
+
+- New per-channel option *Start the video at a random point* (on by default). Video files a minute or longer start
+  at a random keyframe each time the channel starts, then play to the end and continue from the beginning, so the
+  whole file still plays in order. Done with a one-lap ffconcat playlist (random point → end, start → random
+  point) looped with `-stream_loop`; plain `-ss` would restart every loop at the same point and never show the
+  part before it. Sources with B-frames can show a ~0.1 s hiccup where the lap joins, once per full lap.
+
 ## 0.2.2 - 2026-12-18
 
 - Channel logos use Dispatcharr's plugin directory helpers instead of a hard-coded `/data/logos`:

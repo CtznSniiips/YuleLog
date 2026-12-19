@@ -21,7 +21,7 @@ def build(settings, n=1):
 
 def test_defaults_are_a_crackling_hearth():
     cfg = build({})
-    assert cfg["video"] == {"kind": "file", "path": "/code/assets/videos/fireplace_stone.mp4"}
+    assert cfg["video"] == {"kind": "file", "path": "/code/assets/videos/fireplace_stone.mp4", "random_start": True}
     assert cfg["audio"] == {"kind": "crackle"}
     assert cfg["crackle"]["volume"] == 1.0
     assert cfg["overlay"]["mode"] == "off"          # nothing to show for a plain fire
@@ -99,7 +99,7 @@ def test_custom_video_url_vs_file():
     assert build(base(ch1_video="custom", ch1_video_custom="http://x/fire.mp4"))["video"]["kind"] == "file"
     assert build(base(ch1_video="custom", ch1_video_custom="http://x/live.m3u8"))["video"]["kind"] == "live"
     assert build(base(ch1_video="custom", ch1_video_custom="/media/fire.mkv"))["video"] == \
-        {"kind": "file", "path": "/media/fire.mkv"}
+        {"kind": "file", "path": "/media/fire.mkv", "random_start": True}
     assert build(base(ch1_video="lib:../../etc/passwd"))["video"]["path"] == "/data/videos/passwd"
 
 
@@ -122,7 +122,7 @@ def test_video_folder(tmp_path):
     (tmp_path / "notes.txt").write_bytes(b"x")
     assert sorted(c.folder_videos(str(tmp_path))) == ["fire/log.mkv", "top.AVI"]
     s = base(video_folder=str(tmp_path), ch1_video="dir:fire/log.mkv")
-    assert build(s)["video"] == {"kind": "file", "path": str(tmp_path / "fire" / "log.mkv")}
+    assert build(s)["video"] == {"kind": "file", "path": str(tmp_path / "fire" / "log.mkv"), "random_start": True}
     with pytest.raises(ValueError):
         build(base(video_folder=str(tmp_path), ch1_video="dir:../../etc/passwd"))
 
