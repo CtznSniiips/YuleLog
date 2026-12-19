@@ -19,8 +19,25 @@ except Exception:  # pragma: no cover
 
 log = logging.getLogger("yulelog.overlay")
 
-FPS = 5
+FPS = 5            # default for callers that don't pass the video's frame rate
+MAX_FPS = 30       # one overlay frame per video frame, up to this
 FADE_SECS = 0.8
+
+
+def overlay_fps(video_fps):
+    """Overlay frame rate for a channel: the video's own, capped at MAX_FPS, so
+    fades change on every frame instead of in a few visible steps."""
+    try:
+        v = int(video_fps)
+    except (TypeError, ValueError):
+        v = 0
+    return min(MAX_FPS, v) if v > 0 else MAX_FPS
+
+
+def _ease(x):
+    """Smoothstep: fades start and finish gently instead of snapping."""
+    x = max(0.0, min(1.0, x))
+    return x * x * (3.0 - 2.0 * x)
 _FONT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "fonts")
 
 POSITIONS = ("bottom_left", "bottom_right", "top_left", "top_right", "bottom_center")
@@ -203,24 +220,25 @@ class OverlayController:
         if self.mode == "off" or track is None or track.is_empty():
             return 0.0
         if self.mode == "always":
-            return min(1.0, max(0.0, (now - started) / FADE_SECS + 1.0))
+            return _ease((now - started) / FADE_SECS + 1.0)
         since = now - started
         if since < 0:
             return 0.0
         if self.repeat and since >= self.repeat:
             since %= self.repeat     # show again every `repeat` seconds while it plays
-        fade_in = min(1.0, since / FADE_SECS)
-        fade_out = min(1.0, max(0.0, (self.show_secs - since) / FADE_SECS))
-        return max(0.0, min(fade_in, fade_out))
+        fade_in = _ease(since / FADE_SECS)
+        fade_out = _ease((self.show_secs - since) / FADE_SECS)
+        return min(fade_in, fade_out)
 
 
 class OverlayWriter(threading.Thread):
     """Writes RGBA frames for the panel into the encoder's overlay pipe."""
 
     def __init__(self, fd, geometry, nowplaying, clock, stop, *, mode="always", show_secs=12,
-                 repeat_mins=0, show_art=True, show_progress=True):
+                 repeat_mins=0, show_art=True, show_progress=True, fps=FPS):
         super().__init__(daemon=True, name="overlay")
         self.fd = fd
+        self.fps = max(1, int(fps or FPS))
         self.g = geometry
         self.nowplaying = nowplaying
         self.clock = clock
@@ -249,21 +267,27 @@ class OverlayWriter(threading.Thread):
             img = self.renderer.render(track, art or None, progress)
             cache["key"] = key
             cache["rgba"] = img.tobytes()
-            cache["alpha"] = {}
+            cache["faded"] = (None, None)
         if alpha >= 0.999:
             return cache["rgba"]
-        step = round(alpha * 10) / 10
-        faded = cache["alpha"].get(step)
-        if faded is None:
-            if np is not None:
-                arr = np.frombuffer(cache["rgba"], dtype=np.uint8).reshape(-1, 4).copy()
-                arr[:, 3] = (arr[:, 3].astype(np.float32) * step).astype(np.uint8)
-                faded = arr.tobytes()
-            else:
-                img = Image.frombytes("RGBA", (self.g.w, self.g.h), cache["rgba"])
-                img.putalpha(img.getchannel("A").point(lambda a: int(a * step)))
-                faded = img.tobytes()
-            cache["alpha"][step] = faded
+        # exact opacity for this frame (only computed while fading; the last
+        # result is reused while it doesn't change)
+        level = max(1, round(alpha * 255))
+        if cache["faded"][0] == level:
+            return cache["faded"][1]
+        if np is not None:
+            if cache.get("alpha_src") is None or cache.get("alpha_key") != cache["key"]:
+                arr = np.frombuffer(cache["rgba"], dtype=np.uint8).reshape(-1, 4)
+                cache["alpha_src"] = arr[:, 3].astype(np.uint16)
+                cache["alpha_key"] = cache["key"]
+            out = np.frombuffer(cache["rgba"], dtype=np.uint8).reshape(-1, 4).copy()
+            out[:, 3] = (cache["alpha_src"] * level + 127) // 255
+            faded = out.tobytes()
+        else:
+            img = Image.frombytes("RGBA", (self.g.w, self.g.h), cache["rgba"])
+            img.putalpha(img.getchannel("A").point(lambda a: (a * level + 127) // 255))
+            faded = img.tobytes()
+        cache["faded"] = (level, faded)
         return faded
 
     def run(self):
@@ -271,7 +295,7 @@ class OverlayWriter(threading.Thread):
         k = 0
         try:
             while not self.stop_event.is_set():
-                t = k / FPS
+                t = k / self.fps
                 # stay within half a second of the audio so overlay and sound agree
                 while not self.stop_event.is_set() and self.clock.now() + 0.5 < t:
                     time.sleep(0.02)

@@ -217,10 +217,11 @@ def build_command(cfg, *, audio_fd=None, overlay_fd=None, overlay_geom=None, enc
     )
     vlabel = "bg"
     if overlay_fd is not None and overlay_geom is not None:
+        ofps = _overlay.overlay_fps(fps)
         oi = g.add_input(["-thread_queue_size", "64", "-f", "rawvideo", "-pix_fmt", "rgba",
-                          "-s", f"{overlay_geom.w}x{overlay_geom.h}", "-framerate", str(_overlay.FPS),
+                          "-s", f"{overlay_geom.w}x{overlay_geom.h}", "-framerate", str(ofps),
                           "-i", f"pipe:{overlay_fd}"])
-        g.filters.append(f"[{oi}:v]setpts=N/({_overlay.FPS}*TB)[ovl]")
+        g.filters.append(f"[{oi}:v]setpts=N/({ofps}*TB)[ovl]")
         g.filters.append(f"[bg][ovl]overlay=x={overlay_geom.x}:y={overlay_geom.y}:format=auto:"
                          f"eof_action=repeat:repeatlast=1[vo]")
         vlabel = "vo"
@@ -410,6 +411,7 @@ class Channel:
                         mode=ov.get("mode", "always"), show_secs=ov.get("show_secs", 12),
                         repeat_mins=ov.get("repeat_mins", 0), show_art=ov.get("art", True),
                         show_progress=ov.get("progress", True),
+                        fps=_overlay.overlay_fps(cfg["output"].get("fps")),
                     ).start()
             code = self._wait()
             if self.stop.is_set():
