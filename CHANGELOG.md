@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.4 - 2026-12-19
+
+- Smooth now-playing fades. The overlay was drawn at 5 frames per second with opacity in 10 steps, so a 0.8 s fade
+  was about four visible jumps and looked like blinking. It now runs at the channel's frame rate (capped at 30)
+  with exact, eased opacity on every frame. Costs about 3% of one CPU core at 1080p30.
+
 ## 0.2.3 - 2026-12-19
 
 - New per-channel option *Start the video at a random point* (on by default). Video files a minute or longer start
