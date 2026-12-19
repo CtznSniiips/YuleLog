@@ -13,7 +13,7 @@ import threading
 import time
 
 from . import overlay as _overlay
-from .audio import AudioFeeder, LiveAudioSource, MediaClock, PlaylistPlayer, ffmpeg_bin
+from .audio import AudioFeeder, LiveAudioSource, MediaClock, PlaylistPlayer, ffmpeg_bin, ffprobe_bin
 from .nowplaying import NowPlaying
 
 log = logging.getLogger("yulelog.pipeline")
@@ -126,6 +126,60 @@ def choose_encoder(out):
     return "libx264", None
 
 
+RANDOM_START_MIN_SECS = 60
+
+
+def _probe_duration(path):
+    res = subprocess.run([ffprobe_bin(), "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
+                         stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+    return float(res.stdout.strip())
+
+
+def _keyframe_at_or_before(path, at):
+    """Time of the video keyframe at or before ``at`` (a seek lands on one)."""
+    res = subprocess.run([ffprobe_bin(), "-v", "error", "-read_intervals", f"{at:.3f}%+#1", "-select_streams", "v:0",
+                          "-show_entries", "packet=pts_time,dts_time", "-of", "csv=p=0", path],
+                         stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+    for line in res.stdout.splitlines():
+        for value in line.split(","):
+            try:
+                return float(value)
+            except ValueError:
+                continue
+    raise ValueError("no keyframe found")
+
+
+def _ffconcat_quote(path):
+    return "'" + str(path).replace("'", "'\\''") + "'"
+
+
+def random_lap(path, out_dir=None, rng=None):
+    """Write an ffconcat playlist that plays one full lap of ``path`` starting
+    at a random keyframe: from there to the end, then from the start back to
+    it. Looped with -stream_loop it plays the whole file in order. (Plain -ss
+    with -stream_loop would restart every loop at the same point and never
+    show the part before it.) Returns (playlist path, start seconds), or None
+    when the file is too short or can't be read."""
+    import random as _random
+    rng = rng or _random.SystemRandom()
+    try:
+        duration = _probe_duration(path)
+        if duration < RANDOM_START_MIN_SECS:
+            return None
+        start = _keyframe_at_or_before(path, rng.uniform(0, duration * 0.98))
+    except Exception as exc:
+        log.info("random start skipped for %s: %s", os.path.basename(path), exc)
+        return None
+    if start < 1.0:
+        return None
+    fd, lap = tempfile.mkstemp(prefix="yulelog-lap-", suffix=".ffconcat", dir=out_dir)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write("ffconcat version 1.0\n"
+                 f"file {_ffconcat_quote(path)}\ninpoint {start:.6f}\n"
+                 f"file {_ffconcat_quote(path)}\noutpoint {start:.6f}\n")
+    return lap, start
+
+
 def build_command(cfg, *, audio_fd=None, overlay_fd=None, overlay_geom=None, encoder=None, variant=None):
     """Return the ffmpeg argument list for a channel config."""
     out = cfg["output"]
@@ -142,7 +196,10 @@ def build_command(cfg, *, audio_fd=None, overlay_fd=None, overlay_geom=None, enc
     live_args = ["-thread_queue_size", "1024", "-analyzeduration", "3000000", "-probesize", "4000000",
                  "-fflags", "+genpts+discardcorrupt"]
     kind = video["kind"]
-    if kind == "file":
+    if kind == "file" and video.get("lap"):
+        vi = g.add_input(["-stream_loop", "-1", "-re", "-thread_queue_size", "512",
+                          "-f", "concat", "-safe", "0", "-i", video["lap"]])
+    elif kind == "file":
         vi = g.add_input(["-stream_loop", "-1", "-re", "-thread_queue_size", "512", "-i", video["path"]])
     elif kind == "image":
         vi = g.add_input(["-loop", "1", "-framerate", str(fps), "-re", "-i", video["path"]])
@@ -235,6 +292,7 @@ class Channel:
         self.clock = MediaClock()
         self.proc = None
         self.parts = []          # things with .stop()
+        self._temp_files = []
         self._stderr = collections.deque(maxlen=40)
 
     # ------------------------------------------------------------- sources
@@ -321,6 +379,13 @@ class Channel:
         if pcm_source is not None:
             audio_cfg = {"kind": "pcm"}
         run_cfg = dict(cfg, audio=audio_cfg)
+        video = cfg["video"]
+        if video.get("kind") == "file" and video.get("random_start") and not video.get("lap"):
+            lap = random_lap(video["path"])
+            if lap:
+                self._temp_files.append(lap[0])
+                run_cfg["video"] = dict(video, lap=lap[0])
+                log.info("starting the video at %d:%02d:%02d", lap[1] // 3600, lap[1] % 3600 // 60, lap[1] % 60)
         encoders = [choose_encoder(cfg["output"])]
         if encoders[0][0] != "libx264":
             encoders.append(("libx264", None))
@@ -406,6 +471,11 @@ class Channel:
             try:
                 part.stop()
             except Exception:
+                pass
+        for path in self._temp_files:
+            try:
+                os.remove(path)
+            except OSError:
                 pass
 
 

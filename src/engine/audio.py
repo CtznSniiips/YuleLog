@@ -31,6 +31,18 @@ def ffmpeg_bin():
     return os.environ.get("YULELOG_FFMPEG") or shutil.which("ffmpeg") or "ffmpeg"
 
 
+def ffprobe_bin():
+    """ffprobe next to the ffmpeg in use, else the one on PATH."""
+    if os.environ.get("YULELOG_FFPROBE"):
+        return os.environ["YULELOG_FFPROBE"]
+    ff = ffmpeg_bin()
+    if os.path.isabs(ff):
+        beside = os.path.join(os.path.dirname(ff), "ffprobe" + (".exe" if ff.lower().endswith(".exe") else ""))
+        if os.path.isfile(beside):
+            return beside
+    return shutil.which("ffprobe") or "ffprobe"
+
+
 def silence(nbytes):
     return bytes(nbytes - (nbytes % FRAME_BYTES))
 
