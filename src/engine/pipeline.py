@@ -193,14 +193,13 @@ def build_command(cfg, *, audio_fd=None, overlay_fd=None, overlay_geom=None, enc
     if encoder == "h264_vaapi":
         head += ["-vaapi_device", out.get("vaapi_device") or "/dev/dri/renderD128"]
 
-    live_args = ["-thread_queue_size", "1024", "-analyzeduration", "3000000", "-probesize", "4000000",
+    live_args = ["-analyzeduration", "3000000", "-probesize", "4000000",
                  "-fflags", "+genpts+discardcorrupt"]
     kind = video["kind"]
     if kind == "file" and video.get("lap"):
-        vi = g.add_input(["-stream_loop", "-1", "-re", "-thread_queue_size", "512",
-                          "-f", "concat", "-safe", "0", "-i", video["lap"]])
+        vi = g.add_input(["-stream_loop", "-1", "-re", "-f", "concat", "-safe", "0", "-i", video["lap"]])
     elif kind == "file":
-        vi = g.add_input(["-stream_loop", "-1", "-re", "-thread_queue_size", "512", "-i", video["path"]])
+        vi = g.add_input(["-stream_loop", "-1", "-re", "-i", video["path"]])
     elif kind == "image":
         vi = g.add_input(["-loop", "1", "-framerate", str(fps), "-re", "-i", video["path"]])
     elif kind == "live":
@@ -218,7 +217,7 @@ def build_command(cfg, *, audio_fd=None, overlay_fd=None, overlay_geom=None, enc
     vlabel = "bg"
     if overlay_fd is not None and overlay_geom is not None:
         ofps = _overlay.overlay_fps(fps)
-        oi = g.add_input(["-thread_queue_size", "64", "-f", "rawvideo", "-pix_fmt", "rgba",
+        oi = g.add_input(["-f", "rawvideo", "-pix_fmt", "rgba",
                           "-s", f"{overlay_geom.w}x{overlay_geom.h}", "-framerate", str(ofps),
                           "-i", f"pipe:{overlay_fd}"])
         g.filters.append(f"[{oi}:v]setpts=N/({ofps}*TB)[ovl]")
@@ -234,7 +233,7 @@ def build_command(cfg, *, audio_fd=None, overlay_fd=None, overlay_geom=None, enc
     akind = audio["kind"]
     main = None
     if akind == "pcm":
-        ai = g.add_input(["-thread_queue_size", "1024", "-f", "s16le", "-ar", "48000", "-ac", "2",
+        ai = g.add_input(["-f", "s16le", "-ar", "48000", "-ac", "2",
                           "-i", f"pipe:{audio_fd}"])
         g.filters.append(f"[{ai}:a]{norm},asetpts=N/SR/TB[amain]")
         main = "amain"
@@ -254,7 +253,7 @@ def build_command(cfg, *, audio_fd=None, overlay_fd=None, overlay_geom=None, enc
 
     clabel = None
     if crackle and crackle.get("path") and (crackle.get("volume", 0) > 0 or akind in ("crackle",)):
-        ci = g.add_input(["-stream_loop", "-1", "-thread_queue_size", "512", "-i", crackle["path"]])
+        ci = g.add_input(["-stream_loop", "-1", "-i", crackle["path"]])
         vol = 1.0 if akind == "crackle" else max(0.0, min(2.0, float(crackle.get("volume", 0.3))))
         g.filters.append(f"[{ci}:a]{norm},volume={vol:.3f},asetpts=N/SR/TB[crackle]")
         clabel = "crackle"
