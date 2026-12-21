@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.5 - 2026-12-21
+
+- Fix every channel failing to start on Dispatcharr 0.35.0. Its FFmpeg 9.1 only accepts `-thread_queue_size` as an
+  output option, and YuleLog passed it on its inputs, so ffmpeg rejected the whole command ("cannot be applied to
+  input url"). The option has had no effect on inputs since FFmpeg 7, so it is simply removed. Tested against
+  FFmpeg 9.1.
+
 ## 0.2.4 - 2026-12-19
 
 - Smooth now-playing fades. The overlay was drawn at 5 frames per second with opacity in 10 steps, so a 0.8 s fade
