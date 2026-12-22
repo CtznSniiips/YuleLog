@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.6 - 2026-12-22
+
+- Fix silent audio when another channel is the audio source and the viewer reconnects quickly. YuleLog could join
+  the audio channel while Dispatcharr was still shutting it down, and it removed itself from the channel twice,
+  which made Dispatcharr refuse new viewers of that channel for up to a minute. It now waits for the shutdown to
+  finish, leaves once, and rejoins if the channel stops before sending anything.
+- If YuleLog's stream server stalls for more than 5 seconds, the log now says so and shows where it is stuck.
+
 ## 0.2.5 - 2026-12-21
 
 - Fix every channel failing to start on Dispatcharr 0.35.0. Its FFmpeg 9.1 only accepts `-thread_queue_size` as an

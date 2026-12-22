@@ -22,6 +22,7 @@ import signal
 import subprocess
 import sys
 import time
+import traceback
 import types
 import uuid
 from collections import deque
@@ -118,6 +119,49 @@ def _close_db():
         close_old_connections()
     except Exception:
         pass
+
+
+class _StallWatchdog:
+    """Log where the server thread is stuck if it stops responding.
+
+    Every stream runs on this one thread, and some Dispatcharr calls it makes
+    (Redis, database, locks) really block here, so one slow call silences every
+    channel. This runs on a native thread, which keeps going meanwhile."""
+
+    LIMIT = 5.0
+
+    def __init__(self, limit=LIMIT):
+        from gevent import monkey
+        self.limit = limit
+        self._last = time.monotonic()
+        self._ident = monkey.get_original("threading", "get_ident")()
+        self._event = monkey.get_original("threading", "Event")()
+        self._thread = monkey.get_original("threading", "Thread")(target=self._run, daemon=True,
+                                                                 name="yulelog-watchdog")
+
+    def start(self):
+        self.beat()
+        self._thread.start()
+
+    def beat(self):
+        self._last = time.monotonic()
+
+    def stop(self):
+        self._event.set()
+
+    def _run(self):
+        reported = None
+        while not self._event.wait(min(1.0, self.limit / 2)):
+            last = self._last
+            if reported is not None and last != reported:
+                logger.warning("YuleLog server is responding again after %.0fs", last - reported)
+                reported = None
+            if reported is None and time.monotonic() - last > self.limit:
+                reported = last
+                frame = sys._current_frames().get(self._ident)
+                where = "".join(traceback.format_stack(frame)[-8:]) if frame else "unknown"
+                logger.warning("YuleLog server has not responded for %.0fs; every channel is paused. Stuck in:\n%s",
+                               time.monotonic() - last, where)
 
 
 class YuleLogServer:
@@ -419,6 +463,7 @@ class YuleLogServer:
         from gevent import pywsgi
 
         self._context = copy_context()
+        watchdog = _StallWatchdog()
         try:
             # the previous instance may still be letting go of the port after a
             # plugin update; keep trying for a while rather than failing (which
@@ -438,11 +483,14 @@ class YuleLogServer:
                     gevent.sleep(0.5)
             logger.info("YuleLog stream server listening on %s:%s", self.host, self.port)
             self._start_upload()
+            watchdog.start()
             while not stop_event.is_set():
+                watchdog.beat()
                 if on_tick:
                     on_tick()
                 gevent.sleep(0.5)
         finally:
+            watchdog.stop()
             self.stop()
 
     def _start_upload(self):
