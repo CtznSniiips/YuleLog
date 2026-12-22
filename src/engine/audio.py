@@ -408,13 +408,16 @@ class LiveAudioSource:
     Dispatcharr hands a client its channel data in buffer-sized blocks (about
     256 KB), which for an audio-only channel is often 10 s or more of audio at
     a time. The buffer keeps everything it receives and plays it at real time.
-    Playback starts ``margin`` seconds after audio first arrives, so the next
-    block has that long to turn up. If the buffer still runs dry, it waits
-    for audio again plus a larger margin; the silence it adds becomes
-    permanent headroom, so dropouts stop after the first one or two. Audio
-    is only discarded past MAX_SECS (a source running fast for hours)."""
+    Playback starts START_MARGIN seconds after audio first arrives, so a late
+    block has that much longer to turn up. Providers can also send nothing for
+    10 s or more and then catch up in one burst, which a small margin does not
+    cover. If the buffer still runs dry, it waits for audio again plus
+    ``margin``, which grows each time; the silence it adds becomes permanent
+    headroom, so dropouts stop after the first one or two. Audio is only
+    discarded past MAX_SECS (a source running fast for hours)."""
 
-    START_MARGIN = 1.0
+    START_MARGIN = 5.0
+    REFILL_MARGIN = 3.0
     MAX_MARGIN = 10.0
     MAX_SECS = 120.0
 
@@ -449,7 +452,8 @@ class LiveAudioSource:
                 self._playing = False
                 self._ready_at = None
                 self.underruns += 1
-                self.margin = min(self.MAX_MARGIN, self.margin * 1.5)
+                self.margin = (self.REFILL_MARGIN if self.underruns == 1
+                               else min(self.MAX_MARGIN, self.margin * 1.5))
                 log.info("%s: live audio ran dry; adding %.1fs of buffer", self.label, self.margin)
                 return self.buf.take(have - have % FRAME_BYTES)
         return self.buf.take(n)
