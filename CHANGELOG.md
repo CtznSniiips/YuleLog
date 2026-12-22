@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.8 - 2026-12-22
+
+- New setting **Show track changes sooner** (SiriusXM now playing section, off by default). YuleLog holds track
+  changes back while it buffers the audio, even though StellarTunerLog already reports them late. With this on, it
+  subtracts an estimate of that lateness from the wait.
+
 ## 0.2.7 - 2026-12-22
 
 - Fewer dropouts when another channel is the audio source and its provider sends nothing for several seconds, then
