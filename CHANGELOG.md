@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.7 - 2026-12-22
+
+- Fewer dropouts when another channel is the audio source and its provider sends nothing for several seconds, then
+  catches up. YuleLog now holds 5 seconds of audio back before it starts playing (was 1), and adds 3 seconds or
+  more if it still runs out (was 1.5). The video starts as before; the music comes in about 4 seconds later.
+
 ## 0.2.6 - 2026-12-22
 
 - Fix silent audio when another channel is the audio source and the viewer reconnects quickly. YuleLog could join
