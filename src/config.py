@@ -52,6 +52,7 @@ GLOBAL_DEFAULTS = {
     "subwave_api_url": "",
     "subwave_label": "SUB/WAVE",
     "subwave_delay": 0,
+    "sxm_source": "stellar",
     "stl_api_key": "",
     "stl_feed_url": "",
     "stl_delay": 0,
@@ -343,6 +344,14 @@ def _split_ids(values, prefix):
     return [v[len(prefix):] for v in _list(values) if v.startswith(prefix)]
 
 
+def unused_audio_channel(ch):
+    """Why a picked audio channel is being ignored, or None."""
+    if str(ch["audio_channel"] or "_none") == "_none" or ch["audio"] == "channel":
+        return None
+    return ("an Audio channel is selected but Audio is not set to 'Another Dispatcharr channel', "
+            "so its sound is not used")
+
+
 def build_worker_config(settings, n, *, code_dir, data_dir, port, token, channel_names=None):
     """Return the JSON-serialisable config the stream worker runs from.
 
@@ -446,7 +455,7 @@ def build_worker_config(settings, n, *, code_dir, data_dir, port, token, channel
         if cid and str(ch["sxm"]) != "off":
             delay = ch["sxm_delay"]
             cfg["metadata"] = {
-                "kind": "stellar",
+                "kind": "xmplaylist" if str(gget(settings, "sxm_source")) == "xmplaylist" else "stellar",
                 "api_key": str(gget(settings, "stl_api_key") or "").strip(),
                 "feed_url": str(gget(settings, "stl_feed_url") or "").strip(),
                 "channel_name": channel_names.get(str(cid), ""),

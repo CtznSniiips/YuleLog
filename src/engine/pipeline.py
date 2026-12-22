@@ -368,6 +368,13 @@ class Channel:
                                clock=self.clock, sooner=meta.get("sooner", False),
                                latency=getattr(pcm_source, "buffered_secs", None)).start()
             self.parts.append(feed)
+        elif meta.get("kind") == "xmplaylist":
+            from .xmplaylist import XMPlaylistFeed
+            feed = XMPlaylistFeed(base_url=meta.get("base_url", ""), channel_name=meta.get("channel_name", ""),
+                                  override=meta.get("override", ""), delay_secs=meta.get("delay", 0),
+                                  nowplaying=self.nowplaying, clock=self.clock,
+                                  latency=getattr(pcm_source, "buffered_secs", None)).start()
+            self.parts.append(feed)
         elif meta.get("kind") == "subwave":
             from .subwave import SubwaveFeed
             feed = SubwaveFeed(meta["api"], nowplaying=self.nowplaying, clock=self.clock,

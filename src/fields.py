@@ -178,21 +178,26 @@ def _global_fields(settings, data_dir, cat):
         {"id": "subwave_api_url", "label": "API URL override", "type": "string", "section": "sec_subwave",
          "default": "", "help_text": "Advanced: e.g. http://host:7701 for the controller without the proxy."},
 
-        {"id": "sec_sxm", "label": "SiriusXM now playing (StellarTunerLog)", "type": "section", "collapsed": True},
+        {"id": "sec_sxm", "label": "SiriusXM now playing", "type": "section", "collapsed": True},
         {"id": "sxm_info", "label": "About", "type": "info", "section": "sec_sxm",
          "description": "When a channel's audio comes from a Dispatcharr channel whose name matches a SiriusXM "
-                        "station, the overlay shows what is playing, using StellarTunerLog's free feed. "
-                        "StellarTunerLog is an independent, fan-operated service."},
-        {"id": "stl_api_key", "label": "API key (optional)", "type": "string", "input_type": "password",
-         "section": "sec_sxm", "default": "",
+                        "station, the overlay shows what is playing. StellarTunerLog and XMPlaylist are independent, "
+                        "fan-operated services."},
+        {"id": "sxm_source", "label": "Track info source", "type": "select", "section": "sec_sxm",
+         "default": G["sxm_source"],
+         "options": _opts(("stellar", "StellarTunerLog"), ("xmplaylist", "XMPlaylist")),
+         "help_text": "XMPlaylist is free and needs no key, but its feed only refreshes every two minutes, so "
+                      "track changes usually show later. Restart the channel after changing this."},
+        {"id": "stl_api_key", "label": "StellarTunerLog API key (optional)", "type": "string",
+         "input_type": "password", "section": "sec_sxm", "default": "",
          "help_text": "Leave blank to use the free community feed."},
         {"id": "stl_delay", "label": "Default metadata delay (seconds)", "type": "number", "section": "sec_sxm",
          "default": 0, "help_text": "Delay track changes to match a stream that runs behind live."},
-        {"id": "stl_sooner", "label": "Show track changes sooner", "type": "boolean", "section": "sec_sxm",
+        {"id": "stl_sooner", "label": "Show track changes sooner (StellarTunerLog)", "type": "boolean", "section": "sec_sxm",
          "default": False,
          "help_text": "StellarTunerLog reports song changes late. Turn this on to make up for some of that. "
                       "A title may now and then appear a few seconds before its song starts."},
-        {"id": "stl_feed_url", "label": "Feed URL override", "type": "string", "section": "sec_sxm",
+        {"id": "stl_feed_url", "label": "StellarTunerLog feed URL override", "type": "string", "section": "sec_sxm",
          "default": "", "help_text": "Advanced. Leave blank."},
 
         {"id": "sec_videos", "label": "Fireplace videos", "type": "section", "collapsed": True},
@@ -255,7 +260,7 @@ def _channel_fields(n, settings, ch_opts, vid_opts, pl_opts, genre_opts, prof_op
                           ("crackle", "Crackling fire only"), ("none", "No sound"))},
         {"id": k("audio_channel"), "label": "Audio channel", "type": "select", "section": sec,
          "default": "_none", "options": ch_opts,
-         "help_text": "Used when Audio is 'Another Dispatcharr channel'."},
+         "help_text": "Ignored unless Audio, just above, is set to 'Another Dispatcharr channel'."},
         {"id": k("crackle"), "label": "Fire crackle under the audio", "type": "select", "section": sec,
          "default": C["crackle"],
          "options": _opts(("off", "Off"), ("soft", "Soft"), ("medium", "Medium"), ("loud", "Loud"))},

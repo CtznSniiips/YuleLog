@@ -10,16 +10,21 @@ USER_AGENT = "YuleLog-Dispatcharr/1.0"
 
 
 class HTTPError(Exception):
-    pass
+    headers = None      # the response's headers, when the server answered
 
 
-def get_bytes(url, *, headers=None, timeout=10, max_bytes=16 * 1024 * 1024):
+def get_bytes(url, *, headers=None, timeout=10, max_bytes=16 * 1024 * 1024, response_headers=None):
+    """``response_headers``: a dict to fill with the reply's headers, names in lower case."""
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **(headers or {})})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             data = resp.read(max_bytes + 1)
+            if response_headers is not None:
+                response_headers.update((k.lower(), v) for k, v in resp.headers.items())
     except urllib.error.HTTPError as exc:
-        raise HTTPError(f"HTTP {exc.code} from {_redact(url)}") from None
+        err = HTTPError(f"HTTP {exc.code} from {_redact(url)}")
+        err.headers = {k.lower(): v for k, v in (exc.headers or {}).items()}
+        raise err from None
     except (urllib.error.URLError, OSError, ValueError) as exc:
         raise HTTPError(f"{_redact(url)}: {getattr(exc, 'reason', exc)}") from None
     if len(data) > max_bytes:
@@ -27,8 +32,8 @@ def get_bytes(url, *, headers=None, timeout=10, max_bytes=16 * 1024 * 1024):
     return data
 
 
-def get_json(url, *, headers=None, timeout=10, max_bytes=16 * 1024 * 1024):
-    data = get_bytes(url, headers=headers, timeout=timeout, max_bytes=max_bytes)
+def get_json(url, *, headers=None, timeout=10, max_bytes=16 * 1024 * 1024, response_headers=None):
+    data = get_bytes(url, headers=headers, timeout=timeout, max_bytes=max_bytes, response_headers=response_headers)
     try:
         return json.loads(data)
     except ValueError:
