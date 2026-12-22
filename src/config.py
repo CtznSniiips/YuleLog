@@ -55,6 +55,7 @@ GLOBAL_DEFAULTS = {
     "stl_api_key": "",
     "stl_feed_url": "",
     "stl_delay": 0,
+    "stl_sooner": False,
     "video_download_url": "",
     "video_folder": "",
     "upload_enabled": False,
@@ -451,6 +452,7 @@ def build_worker_config(settings, n, *, code_dir, data_dir, port, token, channel
                 "channel_name": channel_names.get(str(cid), ""),
                 "override": str(ch["sxm_station"] or "").strip(),
                 "delay": _int(gget(settings, "stl_delay")) if delay in ("", None) else _int(delay),
+                "sooner": _bool(gget(settings, "stl_sooner")),
             }
     elif audio == "subwave":
         if not subwave_ready(settings):

@@ -60,7 +60,9 @@ Without SUB/WAVE's bundled proxy, fill in the stream URL (`http://host:7702/stre
 Dispatcharr channel, YuleLog matches that channel's name to a station (`SXM | Holly`, `US: SiriusXM Holly HD`
 and `Holly` all match *Holly*). Use **Test Connections** to see each match, and the per-channel *SiriusXM
 station override* (name, number or id) when the name doesn't match. If your stream runs behind live, set a
-*metadata delay* so the overlay changes with the music. An API key from StellarTunerLog can be entered instead
+*metadata delay* so the overlay changes with the music. The feed itself is polled, so a new song can take 20
+seconds or more to show; turn on *Show track changes sooner* to make up for some of that (a title may
+occasionally appear just before its song). An API key from StellarTunerLog can be entered instead
 of using the free feed.
 
 Each channel can have its own logo (upload an image or paste a URL in the channel's settings); without one it

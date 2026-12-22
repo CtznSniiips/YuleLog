@@ -12,6 +12,7 @@ cut_type, artwork_url, ...}}}``. A Dispatcharr channel is matched to a
 station by name (or by an explicit override: station id, name or number).
 """
 
+import calendar
 import difflib
 import logging
 import re
@@ -149,17 +150,39 @@ def station_track(station):
     )
 
 
+def feed_lag(payload, interval, now=None):
+    """Roughly how many seconds ago a change first seen in ``payload`` happened.
+
+    The feed gives no song start times, only when it was last refreshed. A new
+    song started somewhere in the refresh period before that, so assume the
+    middle. Without a believable timestamp, use the average polling wait."""
+    try:
+        period = max(0.0, min(120.0, float(payload.get("poll_interval_seconds") or 30)))
+    except (AttributeError, TypeError, ValueError):
+        period = 30.0
+    age = interval / 2.0
+    try:
+        stamp = time.strptime(str(payload.get("updated_utc"))[:19], "%Y-%m-%dT%H:%M:%S")
+        seen = (time.time() if now is None else now) - calendar.timegm(stamp)
+        if 0 <= seen <= 120:        # otherwise a stale feed or a wrong clock
+            age = seen
+    except (AttributeError, ValueError):
+        pass
+    return age + period / 2.0
+
+
 class StellarFeed:
     """Polls the feed and publishes the matched station's track to NowPlaying."""
 
     def __init__(self, *, api_key="", feed_url="", channel_name="", override="",
-                 delay_secs=0.0, nowplaying=None, clock=None, label="stellar", latency=None):
+                 delay_secs=0.0, nowplaying=None, clock=None, label="stellar", latency=None, sooner=False):
         self.api_key = api_key.strip()
         self.url = feed_url or (API_FEED if self.api_key else FREE_FEED)
         self.channel_name = channel_name
         self.override = override
         self.delay = max(0.0, float(delay_secs or 0))
         self.latency = latency      # callable: extra seconds YuleLog itself holds the audio back
+        self.sooner = bool(sooner)  # count the feed's own lateness towards that wait
         self.nowplaying = nowplaying
         self.clock = clock
         self.label = label
@@ -202,7 +225,7 @@ class StellarFeed:
                              and not self._pending)
                     # the first track after tuning in is what is playing now; later
                     # changes wait until the buffered audio catches up with them
-                    hold = 0.0 if first else self.delay + self._latency()
+                    hold = 0.0 if first else self._hold(payload, interval)
                     self._pending.append((time.monotonic() + hold, station_track(station)))
                 try:
                     interval = max(10, min(60, int(payload.get("poll_interval_seconds") or 30) // 2))
@@ -215,6 +238,13 @@ class StellarFeed:
             while not self._stop.is_set() and time.monotonic() < deadline:
                 self._publish_due()
                 self._stop.wait(0.5)
+
+    def _hold(self, payload, interval):
+        """Seconds to keep a track change back so it lands with its music."""
+        wait = self._latency()
+        if self.sooner:
+            wait = max(0.0, wait - feed_lag(payload, interval))
+        return self.delay + wait
 
     def _latency(self):
         if self.latency is None:

@@ -188,6 +188,10 @@ def _global_fields(settings, data_dir, cat):
          "help_text": "Leave blank to use the free community feed."},
         {"id": "stl_delay", "label": "Default metadata delay (seconds)", "type": "number", "section": "sec_sxm",
          "default": 0, "help_text": "Delay track changes to match a stream that runs behind live."},
+        {"id": "stl_sooner", "label": "Show track changes sooner", "type": "boolean", "section": "sec_sxm",
+         "default": False,
+         "help_text": "StellarTunerLog reports song changes late. Turn this on to make up for some of that. "
+                      "A title may now and then appear a few seconds before its song starts."},
         {"id": "stl_feed_url", "label": "Feed URL override", "type": "string", "section": "sec_sxm",
          "default": "", "help_text": "Advanced. Leave blank."},
 

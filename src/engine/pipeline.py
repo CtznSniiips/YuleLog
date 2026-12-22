@@ -365,7 +365,7 @@ class Channel:
             feed = StellarFeed(api_key=meta.get("api_key", ""), feed_url=meta.get("feed_url", ""),
                                channel_name=meta.get("channel_name", ""), override=meta.get("override", ""),
                                delay_secs=meta.get("delay", 0), nowplaying=self.nowplaying,
-                               clock=self.clock,
+                               clock=self.clock, sooner=meta.get("sooner", False),
                                latency=getattr(pcm_source, "buffered_secs", None)).start()
             self.parts.append(feed)
         elif meta.get("kind") == "subwave":
