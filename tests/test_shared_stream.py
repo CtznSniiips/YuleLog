@@ -82,3 +82,35 @@ def test_worker_is_redirected(monkeypatch, tmp_path):
 def test_worker_gets_the_private_stream_and_the_log_says_why(monkeypatch, tmp_path, caplog):
     got, body = _ask(monkeypatch, tmp_path, (None, "it said no"))
     assert got["status"].startswith("200") and body == b"G" and "it said no" in caplog.text
+
+
+@pytest.mark.parametrize("status, expect, result", [
+    (200, "other players can use it at the same time", "ok"), (403, "Network Access", "partial")])
+def test_test_connections_reports_sharing(dispatcharr, monkeypatch, tmp_path, status, expect, result):
+    import yulelog
+
+    dispatcharr.status = status
+    monkeypatch.setattr(dispatcharr_proxy, "resolve_channel_uuid", lambda v: "c")
+    monkeypatch.setattr(dispatcharr_proxy, "channel_names", lambda ids: {"7": "Holly"})
+    srv = server.YuleLogServer(0, data_dir=str(tmp_path), get_settings=dict)
+
+    class Relay(BaseHTTPRequestHandler):            # YuleLog's server, without its gevent loop
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            body = b"".join(srv.wsgi_app({"PATH_INFO": self.path, "REMOTE_ADDR": "127.0.0.1"}, lambda *a: None))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(body)
+    relay = HTTPServer(("127.0.0.1", 0), Relay)
+    threading.Thread(target=relay.serve_forever, daemon=True).start()
+    settings = {"server_port": relay.server_port, "ch1_audio": "channel", "ch1_audio_channel": "7", "ch1_sxm": "off",
+                "ch1_video": "channel", "ch1_video_channel": "7"}
+    out = yulelog.Plugin().run("test_sources", {}, {"settings": settings})
+    assert out["status"] == result and out["message"].count("Holly") == 1 and expect in out["message"]
+    assert len(dispatcharr.asked) == 1
+    relay.shutdown()
+    relay.server_close()
+    out = yulelog.Plugin().run("test_sources", {}, {"settings": settings})       # server not running: say nothing
+    assert "Holly" not in out["message"]

@@ -7,6 +7,7 @@ Routes:
   GET  /health
   GET  /internal/status              Active channels (JSON)
   POST /internal/restart             Stop every active worker
+  GET  /internal/sharing/{channel}   Can other players use this channel too? (JSON)
 
 Dispatcharr's live proxy is the only client of /stream/{n} and fans the
 stream out to viewers, so no client sharing is needed here. The worker
@@ -216,6 +217,10 @@ class YuleLogServer:
                 return self._json(start_response, "200 OK", {"count": self.stop_all("restart requested")})
             if path.startswith("/stream/"):
                 return self._serve_stream(path.split("/")[2], start_response)
+            if path.startswith("/internal/sharing/"):
+                channel_uuid = _proxy.resolve_channel_uuid(path.rsplit("/", 1)[-1])
+                problem = _proxy.sharing_problem(channel_uuid) if channel_uuid else "the channel no longer exists"
+                return self._json(start_response, "200 OK", {"problem": problem})
             if path.startswith("/internal/realsrc/"):
                 token = parse_qs(environ.get("QUERY_STRING", "")).get("worker", [None])[0]
                 return self._serve_realsrc(path.rsplit("/", 1)[-1], token, start_response)

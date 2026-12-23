@@ -4,6 +4,8 @@ name: Release
 # Builds the plugin zip with package.sh, tags the commit vX.Y.Z and publishes a
 # GitHub release with the zip attached. Release notes come from the matching
 # "## X.Y.Z" section of CHANGELOG.md, or GitHub's generated notes if there is none.
+# Then opens the version bump pull request in Dispatcharr/Plugins, if the
+# REGISTRY_TOKEN secret is set (see .github/scripts/registry_pr.sh).
 
 on:
   workflow_dispatch:
@@ -24,6 +26,10 @@ on:
         description: "Run the test suite first"
         type: boolean
         default: true
+      registry_pr:
+        description: "Open the Dispatcharr plugin registry PR (skipped for drafts and pre-releases)"
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -35,6 +41,8 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -130,3 +138,31 @@ jobs:
           gh release create "v$VERSION" "$ZIP" "$ZIP.sha256" "${args[@]}"
           echo "### YuleLog $VERSION released" >> "$GITHUB_STEP_SUMMARY"
           echo "Attached \`$ZIP\` — import it in Dispatcharr under Plugins." >> "$GITHUB_STEP_SUMMARY"
+
+  # A separate job, so a problem here leaves the release alone and "Re-run failed jobs" retries only this.
+  registry:
+    needs: release
+    if: ${{ inputs.registry_pr && !inputs.draft && !inputs.prerelease && !contains(needs.release.outputs.version, '-') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v${{ needs.release.outputs.version }}
+          persist-credentials: false
+
+      - name: Open the plugin registry pull request
+        env:
+          GH_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::No REGISTRY_TOKEN secret, so the plugin registry pull request was not opened."
+            exit 0
+          fi
+          awk -v v="$VERSION" '
+            /^## / { if (found) exit; if ($2 == v) { found = 1; next } }
+            found { print }
+          ' CHANGELOG.md | sed -e '/./,$!d' > notes.md
+          .github/scripts/registry_pr.sh "$VERSION"

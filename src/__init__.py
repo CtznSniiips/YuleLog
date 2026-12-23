@@ -160,6 +160,24 @@ class Plugin:
             conn.close()
         return {"status": "ok", "message": f"Restarted {count} active YuleLog channel(s)."}
 
+    def _sharing(self, settings, channel_ids):
+        """({id: problem or ""}) for the channels YuleLog reads. YuleLog's server is
+        asked because it is what opens them; empty if it can't be reached from here."""
+        out = {}
+        for cid in channel_ids:
+            conn = http.client.HTTPConnection("127.0.0.1", _port(settings), timeout=10)
+            try:
+                conn.request("GET", f"/internal/sharing/{urllib.parse.quote(cid, safe='')}")
+                resp = conn.getresponse()
+                if resp.status == 200:
+                    out[cid] = str(json.loads(resp.read(4096))["problem"])
+            except (OSError, http.client.HTTPException, ValueError, KeyError) as exc:
+                logger.debug("sharing check for channel %s: %s", cid, exc)
+                break
+            finally:
+                conn.close()
+        return out
+
     def _test(self, settings):
         c = _cfg()
         from .engine import httputil, musicassistant, stellar, subsonic, xmplaylist
@@ -226,13 +244,17 @@ class Plugin:
             except Exception as exc:
                 failed = True
                 lines.append(f"SUB/WAVE stream: {exc}")
-        uses_sxm = []
+        uses_sxm, reads = [], []
         for n in range(1, c.channel_count(settings) + 1):
             ch = c.channel(settings, n)
             ignored = c.unused_audio_channel(ch)
             if ignored:
                 failed = True
                 lines.append(f"{ch['name']}: {ignored}")
+            for kind in ("audio", "video"):
+                other = str(ch[f"{kind}_channel"] or "")
+                if ch[kind] == "channel" and other not in ("", "_none", *reads):
+                    reads.append(other)
             cid = ch["audio_channel"] if ch["audio"] == "channel" else (
                 ch["video_channel"] if ch["audio"] == "video" and ch["video"] == "channel" else None)
             if cid and cid != "_none" and ch["sxm"] != "off":
@@ -260,6 +282,14 @@ class Plugin:
             except Exception as exc:
                 failed = True
                 lines.append(f"{source}: {exc}")
+        sharing = self._sharing(settings, reads)
+        if sharing:
+            names = _load("dispatcharr_proxy").channel_names(sharing)
+            for cid, problem in sharing.items():
+                failed = failed or bool(problem)
+                lines.append(f"'{names.get(cid, f'channel {cid}')}': " + (
+                    f"other players can't use it while YuleLog does: {problem}" if problem else
+                    "other players can use it at the same time as YuleLog"))
         if not lines:
             return {"status": "ok", "message": "Nothing to test yet: no music servers or SiriusXM channels set up."}
         return {"status": "partial" if failed else "ok", "message": "\n".join(lines), "details": lines}

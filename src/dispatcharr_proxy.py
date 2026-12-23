@@ -166,6 +166,14 @@ def _probe(channel_uuid):
         conn.close()
 
 
+def sharing_problem(channel_uuid):
+    """Why other players can't share this channel with YuleLog; "" if they can.
+    Only asks: the channel is not opened and nothing is cleaned up."""
+    import gevent
+
+    return gevent.get_hub().threadpool.apply(_probe, (channel_uuid,))[1]
+
+
 def shared_stream_url(channel_uuid):
     """(url, "") when the channel can be read like any player does, else
     (None, reason); an empty reason means it is already running in here."""
