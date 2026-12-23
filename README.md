@@ -149,3 +149,14 @@ channel falls back to the CPU encoder.
 Built on ideas and code from [Dispatcharr Multiview](https://github.com/swvn-dispatch/dispatcharr-multiview)
 (MIT). Overlay font: Inter (SIL OFL). See [NOTICE.md](NOTICE.md). StellarTunerLog and XMPlaylist are
 independent, fan-operated services not affiliated with Sirius XM Radio Inc.
+
+## Releasing
+
+Run **Actions → Release → Run workflow**. Leave the version blank to use the one in `src/plugin.json`, or type a new
+one to have it bumped for you. After the release is published, the workflow opens a pull request in
+[Dispatcharr/Plugins](https://github.com/Dispatcharr/Plugins) that bumps YuleLog there. Untick the registry option to
+skip it; drafts and pre-releases always skip it.
+
+The pull request needs a repository secret named `REGISTRY_TOKEN`: a personal access token (classic) with the
+`public_repo` and `workflow` scopes, from an account listed in the registry's `plugin.json`. Without it, the release
+still works and the pull request is skipped.
