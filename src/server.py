@@ -173,6 +173,7 @@ class YuleLogServer:
         self._server = None
         self._context = None
         self.active = {}        # slot -> info dict
+        self._not_shared = set()    # reasons already logged
         self.tokens = {}        # worker token -> set of realsrc greenlets
         self.failures = {}      # slot -> (count, retry_at)
 
@@ -431,6 +432,16 @@ class YuleLogServer:
         if channel_uuid is None:
             start_response("404 Not Found", [("Content-Type", "text/plain")])
             return [b"Unknown channel\n"]
+        try:
+            url, reason = _proxy.shared_stream_url(channel_uuid)
+        except Exception as exc:  # noqa: BLE001
+            url, reason = None, str(exc)
+        if url:
+            start_response("302 Found", [("Location", url), ("Content-Length", "0"), ("Cache-Control", "no-store")])
+            return [b""]
+        if reason and reason not in self._not_shared:
+            self._not_shared.add(reason)
+            logger.warning("YuleLog opens other channels privately, so other viewers can't share them: %s", reason)
         me = gevent.getcurrent()
         sources.add(me)
         gen = None

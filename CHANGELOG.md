@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.14 - 2026-12-23
+
+- Other players can now use a channel while YuleLog is using it for audio or video. YuleLog reads it from
+  Dispatcharr's normal stream address, like any player; before, anyone else opening it was dropped within seconds.
+  If that address can't be used (for example, Network Access blocks 127.0.0.1), YuleLog logs why and opens the
+  channel the old way.
+
 ## 0.2.13 - 2026-12-23
 
 - SiriusXM track info now comes from StellarTunerLog's new feed, which updates every 5-6 seconds. YuleLog checks it

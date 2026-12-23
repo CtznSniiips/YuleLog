@@ -1,4 +1,14 @@
-"""Read a Dispatcharr channel through its own live proxy.
+"""Read another Dispatcharr channel.
+
+YuleLog's workers normally read it from Dispatcharr's own stream address
+(``shared_stream_url``), like any player. Dispatcharr's stream workers then own
+the channel, so other viewers can share it.
+
+``live_stream`` is the fallback for when that address can't be used (network
+rules, Redirect profiles). It runs the channel inside this process, which
+Dispatcharr doesn't treat as a stream worker: the ownership lease lapses after
+30 s and anyone else who opens the channel is dropped.
+
 
 Adapted from the Dispatcharr Multiview plugin (MIT, sethwv): it mirrors the
 init -> add_client -> get_buffer -> StreamGenerator -> cleanup sequence of the
@@ -8,16 +18,20 @@ stats and respect their stream profiles and fallbacks.
 All Django imports are deferred so this module imports without Django.
 """
 
+import http.client
 import logging
 import threading
 import time
 import uuid as _uuid
+
+from .engine.httputil import tcp_connect
 
 logger = logging.getLogger(__name__)
 
 USER_AGENT = "yulelog-plugin"
 CLIENT_IP = "127.0.0.1"
 TEARDOWN_WAIT = 5.0
+STREAM_PORT = 5656          # Dispatcharr's web workers, inside the container
 
 
 def resolve_channel_uuid(value):
@@ -127,6 +141,45 @@ def _watch_until_data(proxy, channel_uuid, client_manager, reader, state):
             reader.kill(ChannelGone("channel stopped"), block=False)
             return
         gevent.sleep(0.5)
+
+
+def _probe(channel_uuid):
+    """Ask Dispatcharr about its stream address without opening the channel.
+    Returns (url, "") or (None, reason)."""
+    path = f"/proxy/ts/stream/{channel_uuid}?output_format=mpegts"
+    conn = http.client.HTTPConnection("127.0.0.1", STREAM_PORT, timeout=5)
+    try:
+        conn.sock = tcp_connect("127.0.0.1", STREAM_PORT, 3)
+        conn.request("HEAD", path, headers={"User-Agent": USER_AGENT})
+        resp = conn.getresponse()
+        kind = resp.getheader("Content-Type", "").split(";")[0].strip().lower()
+        if resp.status == 403:
+            return None, "Dispatcharr's Network Access settings don't allow streams from 127.0.0.1"
+        if resp.status != 200:
+            return None, f"its stream address answered HTTP {resp.status}"
+        if kind != "video/mp2t":
+            return None, f"its stream address offers {kind or 'an unknown type'}, not MPEG-TS"
+        return f"http://127.0.0.1:{STREAM_PORT}{path}", ""
+    except (OSError, http.client.HTTPException) as exc:
+        return None, f"its stream address can't be reached ({exc})"
+    finally:
+        conn.close()
+
+
+def shared_stream_url(channel_uuid):
+    """(url, "") when the channel can be read like any player does, else
+    (None, reason); an empty reason means it is already running in here."""
+    import gevent
+    from apps.proxy.live_proxy.server import ProxyServer
+    from apps.proxy.live_proxy.services.channel_service import ChannelService
+
+    proxy = ProxyServer.get_instance()
+    _wait_for_teardown(ChannelService, channel_uuid)
+    if channel_uuid in proxy.client_managers:
+        if not _confirmed_dead(proxy, channel_uuid):
+            return None, ""
+        _discard_dead(proxy, channel_uuid)
+    return gevent.get_hub().threadpool.apply(_probe, (channel_uuid,))
 
 
 def live_stream(channel_uuid):
