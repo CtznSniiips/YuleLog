@@ -115,6 +115,24 @@ def test_m3u_and_xmltv():
     assert len(root.findall("programme")) == 2 * 42
 
 
+def test_guide_names_the_audio_channel():
+    s = base(ch1_audio="channel", ch1_audio_channel="7", ch2_audio="channel", ch2_audio_channel="8")
+    root = ET.fromstring(outputs.build_xmltv(s, 9393, channel_names={"7": "Rock & <Roll>"}))
+    descs = {p.get("channel"): p.findtext("desc") for p in root.findall("programme")}
+    assert descs["yulelog-1"] == "A crackling fireplace with audio from Rock & <Roll>."
+    assert descs["yulelog-2"] == "A crackling fireplace with audio from another channel."     # since deleted
+
+
+def test_publish_looks_up_the_names(monkeypatch, tmp_path):
+    from test_plugin import fake_django
+    fake_django(monkeypatch)
+    asked = []
+    monkeypatch.setattr(outputs._proxy, "channel_names", lambda ids: asked.append(set(ids)) or {"7": "Holly"})
+    outputs.publish({"ch1_audio": "channel", "ch1_audio_channel": "7"}, str(tmp_path), lambda n, args: "t")
+    assert "7" in asked[0]
+    assert "audio from Holly." in (tmp_path / outputs.EPG_FILE).read_text()
+
+
 def test_video_folder(tmp_path):
     (tmp_path / "fire").mkdir()
     (tmp_path / "fire" / "log.mkv").write_bytes(b"x")

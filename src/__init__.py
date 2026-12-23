@@ -162,7 +162,7 @@ class Plugin:
 
     def _test(self, settings):
         c = _cfg()
-        from .engine import httputil, musicassistant, stellar, subsonic
+        from .engine import httputil, musicassistant, stellar, subsonic, xmplaylist
         lines, failed = [], False
         if c.subsonic_ready(settings):
             try:
@@ -229,17 +229,28 @@ class Plugin:
         uses_sxm = []
         for n in range(1, c.channel_count(settings) + 1):
             ch = c.channel(settings, n)
+            ignored = c.unused_audio_channel(ch)
+            if ignored:
+                failed = True
+                lines.append(f"{ch['name']}: {ignored}")
             cid = ch["audio_channel"] if ch["audio"] == "channel" else (
                 ch["video_channel"] if ch["audio"] == "video" and ch["video"] == "channel" else None)
             if cid and cid != "_none" and ch["sxm"] != "off":
                 uses_sxm.append((n, ch, cid))
         if uses_sxm:
             names = _load("dispatcharr_proxy").channel_names([cid for _, _, cid in uses_sxm])
+            source = "XMPlaylist" if c.gget(settings, "sxm_source") == "xmplaylist" else "StellarTunerLog"
             try:
-                feed = stellar.StellarFeed(api_key=str(c.gget(settings, "stl_api_key") or ""),
-                                           feed_url=str(c.gget(settings, "stl_feed_url") or ""))
-                _payload, stations = feed.fetch()
-                lines.append(f"StellarTunerLog: {len(stations)} stations")
+                if source == "XMPlaylist":
+                    stations, playing = xmplaylist.XMPlaylistFeed().check()
+                    if not playing:
+                        failed = True
+                    lines.append(f"XMPlaylist feed: recent songs for {playing} stations")
+                else:
+                    feed = stellar.StellarFeed(api_key=str(c.gget(settings, "stl_api_key") or ""),
+                                               feed_url=str(c.gget(settings, "stl_feed_url") or ""))
+                    _payload, stations = feed.fetch()
+                lines.append(f"{source}: {len(stations)} stations")
                 for n, ch, cid in uses_sxm:
                     name = names.get(str(cid), f"channel {cid}")
                     st = stellar.match_station(stations, name, ch["sxm_station"])
@@ -248,7 +259,7 @@ class Plugin:
                                   "no match; set a SiriusXM station override"))
             except Exception as exc:
                 failed = True
-                lines.append(f"StellarTunerLog: {exc}")
+                lines.append(f"{source}: {exc}")
         if not lines:
             return {"status": "ok", "message": "Nothing to test yet: no music servers or SiriusXM channels set up."}
         return {"status": "partial" if failed else "ok", "message": "\n".join(lines), "details": lines}

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.10 - 2026-12-22
+
+- The guide description names the channel the audio comes from ("audio from Radio: Jolly Christmas") instead of
+  saying "another channel". Press **Create / Update Channels** to refresh the guide.
+
+## 0.2.9 - 2026-12-22
+
+- **XMPlaylist** can be chosen as the SiriusXM track info source (SiriusXM now playing section). StellarTunerLog is
+  still the default. XMPlaylist's feed refreshes every two minutes, so its track changes usually show later.
+- When an Audio channel is picked but Audio is set to something else, YuleLog now says so in the log and in
+  **Test Connections**, instead of quietly ignoring it.
+
 ## 0.2.8 - 2026-12-22
 
 - New setting **Show track changes sooner** (SiriusXM now playing section, off by default). YuleLog holds track

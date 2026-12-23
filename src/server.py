@@ -281,6 +281,9 @@ class YuleLogServer:
         except ValueError as exc:
             logger.warning("YuleLog channel %s is not configured: %s", slot, exc)
             return self._unavailable(start_response, f"YuleLog channel {slot}: {exc}", 30)
+        ignored = _config.unused_audio_channel(ch)
+        if ignored:
+            logger.warning("YuleLog channel %s (%s): %s", slot, ch["name"], ignored)
         return self._launch(slot, token, cfg, start_response)
 
     def _launch(self, slot, token, cfg, start_response):

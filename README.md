@@ -17,7 +17,7 @@ A soft fire crackle can be mixed under any of them.
 
 The **now-playing overlay** shows the title, artist, album, year, album art and progress, always or for a
 few seconds at each track change. Each source supplies its own track info. Channel audio whose name matches a
-SiriusXM station gets live track info from [StellarTunerLog](https://stellartunerlog.com).
+SiriusXM station gets live track info from [StellarTunerLog](https://stellartunerlog.com) or [XMPlaylist](https://xmplaylist.com).
 
 Requires **Dispatcharr 0.34.0 or later** (plugin manifest v2).
 
@@ -56,7 +56,8 @@ must be enabled in SUB/WAVE's admin). The overlay shows the track and album art,
 Without SUB/WAVE's bundled proxy, fill in the stream URL (`http://host:7702/stream.mp3`) and API URL
 (`http://host:7701`) overrides.
 
-**SiriusXM now playing.** Nothing to set up for the free community feed. When a channel's audio comes from a
+**SiriusXM now playing.** Nothing to set up for StellarTunerLog's free community feed. *Track info source* can be
+switched to XMPlaylist, also free, but its feed only refreshes every two minutes, so changes usually show later. When a channel's audio comes from a
 Dispatcharr channel, YuleLog matches that channel's name to a station (`SXM | Holly`, `US: SiriusXM Holly HD`
 and `Holly` all match *Holly*). Use **Test Connections** to see each match, and the per-channel *SiriusXM
 station override* (name, number or id) when the name doesn't match. If your stream runs behind live, set a
@@ -146,5 +147,5 @@ channel falls back to the CPU encoder.
 ## Credits
 
 Built on ideas and code from [Dispatcharr Multiview](https://github.com/swvn-dispatch/dispatcharr-multiview)
-(MIT). Overlay font: Inter (SIL OFL). See [NOTICE.md](NOTICE.md). StellarTunerLog is an independent,
-fan-operated service not affiliated with Sirius XM Radio Inc.
+(MIT). Overlay font: Inter (SIL OFL). See [NOTICE.md](NOTICE.md). StellarTunerLog and XMPlaylist are
+independent, fan-operated services not affiliated with Sirius XM Radio Inc.
