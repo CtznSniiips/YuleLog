@@ -2,14 +2,20 @@
 
 Two feeds are supported:
 
-* the free bulk feed published for the Dispatcharr community
-  (``https://stellartunerlog.com/nowplaying.json``), and
+* the free bulk feed published for the Dispatcharr community, rewritten every
+  5-6 seconds (``https://stellartunerlog.com/nowplaying-fresh.json``; the
+  30-second ``nowplaying.json`` is the backup), and
 * the keyed API (``https://api.stellartunerlog.com/v1/nowplaying`` with an
   ``X-API-Key`` header) for people with a subscription.
 
 Both return ``{"stations": {id: {name, channel_number, artist, title, album,
 cut_type, artwork_url, ...}}}``. A Dispatcharr channel is matched to a
 station by name (or by an explicit override: station id, name or number).
+
+Notes from StellarTunerLog's admin about the free feed: ``started_utc`` is
+SiriusXM's own start time for the cut and is often missing. A new entry can be
+provisional for up to a minute, with album or artwork blank until SiriusXM's
+data catches up; some of those turn out to be promos and disappear again.
 """
 
 import calendar
@@ -19,13 +25,16 @@ import re
 import threading
 import time
 import unicodedata
+from dataclasses import replace
 
 from . import httputil
 from .nowplaying import Track
+from .sharedfeed import POLL_SECS, SharedFeed
 
 log = logging.getLogger("yulelog.stellar")
 
-FREE_FEED = "https://stellartunerlog.com/nowplaying.json"
+FREE_FEED = "https://stellartunerlog.com/nowplaying-fresh.json"
+BACKUP_FEED = "https://stellartunerlog.com/nowplaying.json"
 API_FEED = "https://api.stellartunerlog.com/v1/nowplaying"
 
 # cut types that are not a song or a show segment worth naming on screen
@@ -141,20 +150,48 @@ def station_track(station):
         return Track(title=name, artist="", source_label=label,
                      art_url=None, extra={"station": name, "cut_type": cut})
     return Track(
-        title=str(station.get("title") or ""),
-        artist=str(station.get("artist") or ""),
-        album=str(station.get("album") or ""),
+        title=str(station.get("title") or "").strip(),
+        artist=str(station.get("artist") or "").strip(),
+        album=str(station.get("album") or "").strip(),
         art_url=station.get("artwork_url") or None,
         source_label=label,
         extra={"station": name, "cut_type": cut},
     )
 
 
+def parse_utc(text):
+    """Epoch seconds for "2026-12-23T17:28:07.058Z", or None."""
+    m = re.match(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(\.\d+)?", str(text or ""))
+    try:
+        return calendar.timegm(time.strptime(m.group(1), "%Y-%m-%dT%H:%M:%S")) + float(m.group(2) or 0)
+    except (AttributeError, ValueError):
+        return None
+
+
+def song_age(payload, station, now=None):
+    """Seconds since the station's current cut started, or None when the feed
+    doesn't say or our clock and the feed's clearly disagree."""
+    now = time.time() if now is None else now
+    started = parse_utc(station.get("started_utc"))
+    updated = parse_utc(payload.get("updated_utc")) if isinstance(payload, dict) else None
+    if started is None or updated is None or not -5 <= now - updated <= 300:
+        return None
+    return max(-60.0, now - started)
+
+
+def merge_details(old, new):
+    """``new``, keeping album and art that ``old`` (same song) already had."""
+    if (old.title, old.artist) != (new.title, new.artist):
+        return new
+    keep_art = old.art_url and "/logos/" not in old.art_url     # a station logo is only a stand-in
+    return replace(new, album=new.album or old.album, art_url=old.art_url if keep_art else new.art_url or old.art_url)
+
+
 def feed_lag(payload, interval, now=None):
     """Roughly how many seconds ago a change first seen in ``payload`` happened.
 
-    The feed gives no song start times, only when it was last refreshed. A new
-    song started somewhere in the refresh period before that, so assume the
+    Used for entries without a start time. The feed says when it was last
+    refreshed; a new song started somewhere in the refresh period before that, so assume the
     middle. Without a believable timestamp, use the average polling wait."""
     try:
         period = max(0.0, min(120.0, float(payload.get("poll_interval_seconds") or 30)))
@@ -187,6 +224,7 @@ class StellarFeed:
         self.clock = clock
         self.label = label
         self.station = None
+        self._latest = None       # newest track taken from the feed
         self._stop = threading.Event()
         self._pending = []        # [(apply_at_monotonic, Track)]
         self._thread = threading.Thread(target=self._run, daemon=True, name="stellar")
@@ -198,50 +236,72 @@ class StellarFeed:
     def stop(self):
         self._stop.set()
 
+    def _headers(self):
+        return {"X-API-Key": self.api_key} if self.api_key else {}
+
     def fetch(self):
-        headers = {"X-API-Key": self.api_key} if self.api_key else {}
-        payload = httputil.get_json(self.url, headers=headers, timeout=15, max_bytes=32 * 1024 * 1024)
+        """One direct request, for Test Connections."""
+        payload = httputil.get_json(self.url, headers={**self._headers(), "Accept-Encoding": "gzip"}, timeout=10,
+                                    max_bytes=32 * 1024 * 1024)
         return payload, stations_from_payload(payload)
 
+    def _shared(self):
+        fresh = self.url == FREE_FEED
+        return SharedFeed(self.url, backup_url=BACKUP_FEED if fresh else "", headers=self._headers(),
+                          poll_secs=POLL_SECS if fresh else None)
+
     def _run(self):
-        interval = 30
+        source = self._shared()
         warned = False
         while not self._stop.is_set():
             try:
-                payload, stations = self.fetch()
-                station = match_station(stations, self.channel_name, self.override)
-                if station is None:
-                    if not warned:
-                        log.warning("No StellarTunerLog station matches channel %r%s",
-                                    self.channel_name,
+                payload = source.poll()
+                if payload is not None:
+                    station = match_station(stations_from_payload(payload), self.channel_name, self.override)
+                    if station is not None:
+                        if self.station is None or self.station.get("id") != station.get("id"):
+                            log.info("Channel %r matched SiriusXM station %r (ch %s)", self.channel_name,
+                                     station.get("name"), station.get("channel_number"))
+                        self.station = station
+                        first = (self.nowplaying is not None and self.nowplaying.snapshot()[0] is None
+                                 and not self._pending)
+                        self._take(payload, station, POLL_SECS, first)
+                    elif not warned:
+                        log.warning("No StellarTunerLog station matches channel %r%s", self.channel_name,
                                     f" (override {self.override!r})" if self.override else "")
                         warned = True
-                else:
-                    if self.station is None or self.station.get("id") != station.get("id"):
-                        log.info("Channel %r matched SiriusXM station %r (ch %s)", self.channel_name,
-                                 station.get("name"), station.get("channel_number"))
-                    self.station = station
-                    first = (self.nowplaying is not None and self.nowplaying.snapshot()[0] is None
-                             and not self._pending)
-                    # the first track after tuning in is what is playing now; later
-                    # changes wait until the buffered audio catches up with them
-                    hold = 0.0 if first else self._hold(payload, interval)
-                    self._pending.append((time.monotonic() + hold, station_track(station)))
-                try:
-                    interval = max(10, min(60, int(payload.get("poll_interval_seconds") or 30) // 2))
-                except Exception:
-                    interval = 15
             except Exception as exc:
-                log.warning("StellarTunerLog poll failed: %s", exc)
-                interval = 60
-            deadline = time.monotonic() + interval
-            while not self._stop.is_set() and time.monotonic() < deadline:
-                self._publish_due()
-                self._stop.wait(0.5)
+                log.warning("StellarTunerLog update failed: %s", exc)
+                self._stop.wait(30)
+            self._publish_due()
+            self._stop.wait(0.5)
 
-    def _hold(self, payload, interval):
+    def _take(self, payload, station, interval, first=False):
+        track = station_track(station)
+        last = self._latest
+        if last is not None and (track.title, track.artist) == (last.title, last.artist):
+            track = merge_details(last, track)
+            if track.key == last.key:
+                return
+            hold = 0.0      # more details for a song already queued or showing
+        else:
+            # the first track after tuning in is what is playing now; later
+            # changes wait until the buffered audio catches up with them
+            hold = 0.0 if first else self._hold(payload, interval, station)
+            age = song_age(payload, station)
+            log.info("Now playing: %s%s (%s; showing it %s)", track.title or track.artist,
+                     f" - {track.artist}" if track.title and track.artist else "",
+                     "no start time" if age is None else f"started {age:.0f}s ago",
+                     f"in {hold:.0f}s" if hold >= 0.5 else "now")
+        self._latest = track
+        self._pending.append((time.monotonic() + hold, track))
+
+    def _hold(self, payload, interval, station=None):
         """Seconds to keep a track change back so it lands with its music."""
         wait = self._latency()
+        age = song_age(payload, station or {})
+        if age is not None:         # we know when it started: wait only for what is left
+            return max(0.0, self.delay + wait - age)
         if self.sooner:
             wait = max(0.0, wait - feed_lag(payload, interval))
         return self.delay + wait
@@ -259,4 +319,5 @@ class StellarFeed:
         while self._pending and self._pending[0][0] <= now:
             _, track = self._pending.pop(0)
             if self.nowplaying is not None:
-                self.nowplaying.set(track, self.clock.now() if self.clock else 0.0)
+                if not self.nowplaying.revise(track):
+                    self.nowplaying.set(track, self.clock.now() if self.clock else 0.0)

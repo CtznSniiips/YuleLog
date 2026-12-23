@@ -195,8 +195,8 @@ def _global_fields(settings, data_dir, cat):
          "default": 0, "help_text": "Delay track changes to match a stream that runs behind live."},
         {"id": "stl_sooner", "label": "Show track changes sooner (StellarTunerLog)", "type": "boolean", "section": "sec_sxm",
          "default": False,
-         "help_text": "StellarTunerLog reports song changes late. Turn this on to make up for some of that. "
-                      "A title may now and then appear a few seconds before its song starts."},
+         "help_text": "Only affects songs StellarTunerLog has no start time for; the rest are timed exactly. Such "
+                      "songs then show sooner, now and then a few seconds before they start."},
         {"id": "stl_feed_url", "label": "StellarTunerLog feed URL override", "type": "string", "section": "sec_sxm",
          "default": "", "help_text": "Advanced. Leave blank."},
 

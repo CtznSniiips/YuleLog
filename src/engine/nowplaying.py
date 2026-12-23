@@ -52,6 +52,17 @@ class NowPlaying:
             self._version += 1
             return True
 
+    def revise(self, track):
+        """Fill in details of the song already showing (album, art) without
+        announcing it again. Returns False when ``track`` is another song."""
+        with self._lock:
+            if self._track is None or (track.title, track.artist) != (self._track.title, self._track.artist):
+                return False
+            if track.key != self._track.key:
+                self._track = track
+                self._version += 1      # redraw; the start time stays, so it doesn't show again
+            return True
+
     def clear(self, at):
         return self.set(None, at)
 

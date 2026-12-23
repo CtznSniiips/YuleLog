@@ -525,7 +525,13 @@ class YuleLogServer:
                     srv.close()
                 except Exception:
                     pass
+        # let readers of other channels leave properly: once this thread's event
+        # loop is gone they can't, and Dispatcharr would keep them as viewers
+        readers = [gl for sources in self.tokens.values() for gl in sources]
         self.stop_all("server stopping")
+        if readers:
+            import gevent
+            gevent.joinall(readers, timeout=2)
         for srv in (self._server, getattr(self, "_upload_server", None)):
             if srv is not None:
                 try:
