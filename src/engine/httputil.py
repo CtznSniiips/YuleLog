@@ -12,6 +12,7 @@ USER_AGENT = "YuleLog-Dispatcharr/1.0"
 
 class HTTPError(Exception):
     headers = None      # the response's headers, when the server answered
+    status = None
 
 
 def get_bytes(url, *, headers=None, timeout=10, max_bytes=16 * 1024 * 1024, response_headers=None):
@@ -26,6 +27,7 @@ def get_bytes(url, *, headers=None, timeout=10, max_bytes=16 * 1024 * 1024, resp
                 response_headers.update((k.lower(), v) for k, v in resp.headers.items())
     except urllib.error.HTTPError as exc:
         err = HTTPError(f"HTTP {exc.code} from {_redact(url)}")
+        err.status = exc.code
         err.headers = {k.lower(): v for k, v in (exc.headers or {}).items()}
         raise err from None
     except (urllib.error.URLError, OSError, ValueError, zlib.error) as exc:

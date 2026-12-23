@@ -29,12 +29,12 @@ from dataclasses import replace
 
 from . import httputil
 from .nowplaying import Track
+from .sharedfeed import POLL_SECS, SharedFeed
 
 log = logging.getLogger("yulelog.stellar")
 
 FREE_FEED = "https://stellartunerlog.com/nowplaying-fresh.json"
 BACKUP_FEED = "https://stellartunerlog.com/nowplaying.json"
-FRESH_POLL_SECS = 10
 API_FEED = "https://api.stellartunerlog.com/v1/nowplaying"
 
 # cut types that are not a song or a show segment worth naming on screen
@@ -224,7 +224,6 @@ class StellarFeed:
         self.clock = clock
         self.label = label
         self.station = None
-        self._backup = False      # reading the backup feed
         self._latest = None       # newest track taken from the feed
         self._stop = threading.Event()
         self._pending = []        # [(apply_at_monotonic, Track)]
@@ -237,62 +236,45 @@ class StellarFeed:
     def stop(self):
         self._stop.set()
 
+    def _headers(self):
+        return {"X-API-Key": self.api_key} if self.api_key else {}
+
     def fetch(self):
-        headers = {"X-API-Key": self.api_key} if self.api_key else {}
-        headers["Accept-Encoding"] = "gzip"
-        urls = [self.url] + ([BACKUP_FEED] if self.url == FREE_FEED else [])
-        for url in urls:
-            try:
-                payload = httputil.get_json(url, headers=headers, timeout=15, max_bytes=32 * 1024 * 1024)
-                stations = stations_from_payload(payload)
-                if not stations and url != urls[-1]:
-                    raise httputil.HTTPError(f"no stations in {url}")
-            except Exception as exc:
-                if url == urls[-1]:
-                    raise
-                if not self._backup:
-                    log.warning("StellarTunerLog's fresh feed failed (%s); using the 30-second one", exc)
-                self._backup = True
-            else:
-                if url == self.url and self._backup:
-                    log.info("StellarTunerLog's fresh feed is back")
-                    self._backup = False
-                return payload, stations
+        """One direct request, for Test Connections."""
+        payload = httputil.get_json(self.url, headers={**self._headers(), "Accept-Encoding": "gzip"}, timeout=10,
+                                    max_bytes=32 * 1024 * 1024)
+        return payload, stations_from_payload(payload)
+
+    def _shared(self):
+        fresh = self.url == FREE_FEED
+        return SharedFeed(self.url, backup_url=BACKUP_FEED if fresh else "", headers=self._headers(),
+                          poll_secs=POLL_SECS if fresh else None)
 
     def _run(self):
-        interval = 30
+        source = self._shared()
         warned = False
         while not self._stop.is_set():
             try:
-                payload, stations = self.fetch()
-                station = match_station(stations, self.channel_name, self.override)
-                if station is None:
-                    if not warned:
-                        log.warning("No StellarTunerLog station matches channel %r%s",
-                                    self.channel_name,
+                payload = source.poll()
+                if payload is not None:
+                    station = match_station(stations_from_payload(payload), self.channel_name, self.override)
+                    if station is not None:
+                        if self.station is None or self.station.get("id") != station.get("id"):
+                            log.info("Channel %r matched SiriusXM station %r (ch %s)", self.channel_name,
+                                     station.get("name"), station.get("channel_number"))
+                        self.station = station
+                        first = (self.nowplaying is not None and self.nowplaying.snapshot()[0] is None
+                                 and not self._pending)
+                        self._take(payload, station, POLL_SECS, first)
+                    elif not warned:
+                        log.warning("No StellarTunerLog station matches channel %r%s", self.channel_name,
                                     f" (override {self.override!r})" if self.override else "")
                         warned = True
-                else:
-                    if self.station is None or self.station.get("id") != station.get("id"):
-                        log.info("Channel %r matched SiriusXM station %r (ch %s)", self.channel_name,
-                                 station.get("name"), station.get("channel_number"))
-                    self.station = station
-                    first = (self.nowplaying is not None and self.nowplaying.snapshot()[0] is None
-                             and not self._pending)
-                    self._take(payload, station, interval, first)
-                try:
-                    interval = max(10, min(60, int(payload.get("poll_interval_seconds") or 30) // 2))
-                    if self.url == FREE_FEED and not self._backup:
-                        interval = FRESH_POLL_SECS
-                except Exception:
-                    interval = 15
             except Exception as exc:
-                log.warning("StellarTunerLog poll failed: %s", exc)
-                interval = 60
-            deadline = time.monotonic() + interval
-            while not self._stop.is_set() and time.monotonic() < deadline:
-                self._publish_due()
-                self._stop.wait(0.5)
+                log.warning("StellarTunerLog update failed: %s", exc)
+                self._stop.wait(30)
+            self._publish_due()
+            self._stop.wait(0.5)
 
     def _take(self, payload, station, interval, first=False):
         track = station_track(station)

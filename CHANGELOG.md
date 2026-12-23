@@ -1,9 +1,10 @@
 # Changelog
 
-## 0.2.11 - 2026-12-23
+## 0.2.12 - 2026-12-23
 
 - SiriusXM track info now comes from StellarTunerLog's new feed, which updates every 5-6 seconds. YuleLog checks it
-  every 10 seconds and falls back to the 30-second feed if it stops answering.
+  about every 10 seconds, once for all its channels, and only downloads it when it changed. If the feed stops
+  answering, YuleLog backs off, then uses the 30-second feed until it is back.
 - Song titles are timed from SiriusXM's own start times when the feed has them, so they line up with the buffered
   audio. **Show track changes sooner** now only affects songs without a start time.
 - Album and artwork that arrive after the title fill in quietly, without showing the overlay again.

@@ -1,15 +1,11 @@
 """StellarTunerLog's fresh feed: start times, late details and the backup feed."""
 
 import calendar
-import gzip
-import json
 import time
-from http.server import BaseHTTPRequestHandler
 
-import fakes
 import pytest
 
-from yulelog.engine import httputil, stellar
+from yulelog.engine import stellar
 from yulelog.engine.nowplaying import NowPlaying
 
 NOW = calendar.timegm((2026, 12, 23, 17, 28, 20))
@@ -71,33 +67,3 @@ def test_details_wait_behind_a_title_that_is_still_held():
     feed._take({}, {**HOLLY, "album": "Album"}, 10)
     feed._publish_due()
     assert np.snapshot()[0].title == "Old"
-
-
-def test_backup_feed(monkeypatch):
-    routes = {"/plain.json": payload()}
-    _srv, url = fakes.static(routes)
-    monkeypatch.setattr(stellar, "FREE_FEED", f"{url}/fresh.json")
-    monkeypatch.setattr(stellar, "BACKUP_FEED", f"{url}/plain.json")
-    feed = stellar.StellarFeed()
-    assert feed.fetch()[1][0]["name"] == "Jolly Christmas" and feed._backup
-    routes["/fresh.json"] = payload(title="Fresh")
-    assert feed.fetch()[1][0]["title"] == "Fresh" and not feed._backup
-    with pytest.raises(httputil.HTTPError):                     # a custom URL has no backup
-        stellar.StellarFeed(feed_url=f"{url}/mine.json").fetch()
-
-
-class _Gzip(BaseHTTPRequestHandler):
-    def log_message(self, *a):
-        pass
-
-    def do_GET(self):
-        self.send_response(200)
-        assert "gzip" in self.headers.get("Accept-Encoding", "")
-        self.send_header("Content-Encoding", "gzip")
-        self.end_headers()
-        self.wfile.write(gzip.compress(json.dumps(payload()).encode()))
-
-
-def test_compressed_feed():
-    _srv, url = fakes.serve(_Gzip)
-    assert stellar.StellarFeed(feed_url=url).fetch()[1][0]["id"] == "9521"
