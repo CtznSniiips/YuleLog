@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "YuleLog",
-  "version": "0.2.14",
+  "version": "0.2.15",
   "description": "Cozy fireplace channels: a looping fire (or any channel) with music from Navidrome/Subsonic, Music Assistant, SUB/WAVE or another channel's audio, plus a now-playing overlay.",
   "author": "CtznSniiips",
   "license": "MIT",
@@ -39,7 +39,7 @@
     {
       "id": "test_sources",
       "label": "Test Connections",
-      "description": "Check the music servers and the SiriusXM metadata feed, and show which station each channel's audio matches.",
+      "description": "Check the music servers and the SiriusXM metadata feed, and show which station each channel's audio matches and whether other players can share the channels YuleLog uses.",
       "button_label": "Test",
       "button_variant": "outline",
       "button_color": "blue",

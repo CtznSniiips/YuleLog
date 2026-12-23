@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.15 - 2026-12-23
+
+- **Test Connections** now tells you whether other players can use the channels YuleLog reads at the same time, and
+  if not, why (for example, Network Access blocks 127.0.0.1).
+
 ## 0.2.14 - 2026-12-23
 
 - Other players can now use a channel while YuleLog is using it for audio or video. YuleLog reads it from
