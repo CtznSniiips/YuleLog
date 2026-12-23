@@ -125,3 +125,50 @@ def test_stall_is_logged_with_its_location(caplog):
     t.join()
     text = caplog.text
     assert "has not responded" in text and "stuck_call" in text and "responding again" in text
+
+
+class _Redis:
+    def __init__(self, **keys):
+        self.keys = keys
+
+    def get(self, key):
+        return self.keys.get(key)
+
+    def hget(self, key, field):
+        return self.keys.get(key, {}).get(field)
+
+    def exists(self, key):
+        return key in self.keys
+
+
+def with_redis(proxy, keys):
+    proxy.redis_client, proxy.worker_id = _Redis(**keys), "box:daphne"
+    proxy._stop_local_stream_activity = lambda cid: proxy.client_managers.pop(cid, None)
+    proxy._clean_redis_keys = lambda cid: None
+    return proxy
+
+
+def test_restarts_a_channel_left_without_a_stream(proxy):
+    """A plugin update can swallow Dispatcharr's queued "stop the channel"."""
+    dead = with_redis(proxy, {}).client_managers["c"] = _Manager()
+    assert list(dispatcharr_proxy.live_stream("c")) == proxy.chunks
+    assert proxy.started == ["c"] and not dead.removed
+
+
+@pytest.mark.parametrize("keys", [
+    {"live:channel:c:owner": "box:uwsgi", "live:worker:box:uwsgi:heartbeat": "1"},
+    {"live:channel:c:metadata": {"owner": b"box:uwsgi"}, "live:worker:box:uwsgi:heartbeat": "1"}])
+def test_joins_a_channel_another_worker_runs(proxy, keys):
+    with_redis(proxy, keys).client_managers["c"] = _Manager()
+    assert list(dispatcharr_proxy.live_stream("c")) == proxy.chunks
+    assert proxy.started == []
+
+
+def test_joins_a_channel_streaming_in_this_process(proxy):
+    with_redis(proxy, {}).client_managers["c"] = _Manager()
+    done = threading.Event()
+    t = threading.Thread(target=done.wait, name="stream-c", daemon=True)
+    t.start()
+    assert list(dispatcharr_proxy.live_stream("c")) == proxy.chunks
+    assert proxy.started == []
+    done.set()

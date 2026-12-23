@@ -9,6 +9,7 @@ All Django imports are deferred so this module imports without Django.
 """
 
 import logging
+import threading
 import time
 import uuid as _uuid
 
@@ -66,12 +67,63 @@ def _wait_for_teardown(service, channel_uuid, timeout=TEARDOWN_WAIT):
     return True
 
 
-def _watch_until_data(proxy, channel_uuid, client_manager, reader, state):
-    """Interrupt ``reader`` if the channel is replaced before its first data."""
+def _is_dead(proxy, channel_uuid):
+    """True when this process still has the channel registered but nothing runs it.
+
+    Dispatcharr schedules "stop this channel" on the event loop of whichever
+    thread the last viewer left from. If that is YuleLog's server and it shuts
+    down first (a plugin update during the shutdown delay), the stop never
+    runs. Dispatcharr's workers then clean up Redis, but this process keeps the
+    old client manager, and every later viewer would wait on it for nothing."""
+    redis = getattr(proxy, "redis_client", None)
+    if redis is None or channel_uuid not in proxy.client_managers or \
+            channel_uuid in getattr(proxy, "_channels_setting_up", ()) or \
+            channel_uuid in getattr(proxy, "_stopping_channels", ()):
+        return False
+    if any(t.name == f"stream-{channel_uuid}" and t.is_alive() for t in threading.enumerate()):
+        return False
+    if getattr(getattr(proxy, "stream_managers", {}).get(channel_uuid), "running", False):
+        return False
+    # running in another worker? (their heartbeats expire within 30 s)
+    for owner in (redis.get(f"live:channel:{channel_uuid}:owner"),
+                  redis.hget(f"live:channel:{channel_uuid}:metadata", "owner")):
+        owner = owner.decode() if isinstance(owner, bytes) else owner
+        if owner and owner != proxy.worker_id and redis.exists(f"live:worker:{owner}:heartbeat"):
+            return False
+    return True
+
+
+def _confirmed_dead(proxy, channel_uuid):
+    """_is_dead, but not fooled by a channel that is just being set up."""
     import gevent
 
+    for _ in range(3):
+        if not _is_dead(proxy, channel_uuid):
+            return False
+        gevent.sleep(0.3)
+    return True
+
+
+def _discard_dead(proxy, channel_uuid):
+    logger.warning("yulelog: channel %s was left over without a running stream; starting it again", channel_uuid)
+    for step in ("_stop_local_stream_activity", "_clean_redis_keys"):
+        try:
+            getattr(proxy, step)(channel_uuid)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("yulelog: %s failed for %s: %s", step, channel_uuid, exc)
+    for registry in ("stream_managers", "stream_buffers", "client_managers"):
+        getattr(proxy, registry, {}).pop(channel_uuid, None)
+
+
+def _watch_until_data(proxy, channel_uuid, client_manager, reader, state):
+    """Interrupt ``reader`` if the channel is replaced or dies before its first data."""
+    import gevent
+
+    ticks = 0
     while not state["data"]:
-        if proxy.client_managers.get(channel_uuid) is not client_manager:
+        ticks += 1
+        if proxy.client_managers.get(channel_uuid) is not client_manager or \
+                (ticks % 6 == 0 and _confirmed_dead(proxy, channel_uuid)):
             reader.kill(ChannelGone("channel stopped"), block=False)
             return
         gevent.sleep(0.5)
@@ -87,7 +139,10 @@ def live_stream(channel_uuid):
     from apps.proxy.live_proxy.output.ts.generator import StreamGenerator
 
     proxy = ProxyServer.get_instance()
-    if not _wait_for_teardown(ChannelService, channel_uuid):
+    settled = _wait_for_teardown(ChannelService, channel_uuid)
+    if _confirmed_dead(proxy, channel_uuid):
+        _discard_dead(proxy, channel_uuid)
+    elif not settled:
         logger.info("yulelog: channel %s is still shutting down", channel_uuid)
         return
     client_manager = proxy.client_managers.get(channel_uuid)
