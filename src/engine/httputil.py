@@ -2,6 +2,7 @@
 
 import json
 import socket
+import zlib
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -19,13 +20,15 @@ def get_bytes(url, *, headers=None, timeout=10, max_bytes=16 * 1024 * 1024, resp
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             data = resp.read(max_bytes + 1)
+            if (resp.headers.get("Content-Encoding") or "").lower() == "gzip":
+                data = zlib.decompressobj(31).decompress(data, max_bytes + 1)
             if response_headers is not None:
                 response_headers.update((k.lower(), v) for k, v in resp.headers.items())
     except urllib.error.HTTPError as exc:
         err = HTTPError(f"HTTP {exc.code} from {_redact(url)}")
         err.headers = {k.lower(): v for k, v in (exc.headers or {}).items()}
         raise err from None
-    except (urllib.error.URLError, OSError, ValueError) as exc:
+    except (urllib.error.URLError, OSError, ValueError, zlib.error) as exc:
         raise HTTPError(f"{_redact(url)}: {getattr(exc, 'reason', exc)}") from None
     if len(data) > max_bytes:
         raise HTTPError(f"response from {_redact(url)} was unexpectedly large")

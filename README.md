@@ -61,9 +61,9 @@ switched to XMPlaylist, also free, but its feed only refreshes every two minutes
 Dispatcharr channel, YuleLog matches that channel's name to a station (`SXM | Holly`, `US: SiriusXM Holly HD`
 and `Holly` all match *Holly*). Use **Test Connections** to see each match, and the per-channel *SiriusXM
 station override* (name, number or id) when the name doesn't match. If your stream runs behind live, set a
-*metadata delay* so the overlay changes with the music. The feed itself is polled, so a new song can take 20
-seconds or more to show; turn on *Show track changes sooner* to make up for some of that (a title may
-occasionally appear just before its song). An API key from StellarTunerLog can be entered instead
+*metadata delay* so the overlay changes with the music. StellarTunerLog's feed says when most songs started, and
+YuleLog times the overlay from that. For songs without a start time, *Show track changes sooner* shows the title
+earlier (now and then just before its song). An API key from StellarTunerLog can be entered instead
 of using the free feed.
 
 Each channel can have its own logo (upload an image or paste a URL in the channel's settings); without one it
