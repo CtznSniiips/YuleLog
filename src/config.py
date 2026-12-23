@@ -498,14 +498,15 @@ def m3u_content(settings, port, logos_dir=None):
     return "\n".join(lines) + "\n"
 
 
-def describe_channel(settings, n):
-    """One line for the EPG description."""
+def describe_channel(settings, n, channel_names=None):
+    """One line for the EPG description. ``channel_names``: {Dispatcharr channel id: name}."""
     ch = channel(settings, n)
+    source = (channel_names or {}).get(str(ch["audio_channel"]))
     audio = {
         "subsonic": f"music from {gget(settings, 'subsonic_label') or 'Subsonic'}",
         "ma": "music from Music Assistant",
         "subwave": f"{gget(settings, 'subwave_label') or 'SUB/WAVE'} radio",
-        "channel": "audio from another channel",
+        "channel": f"audio from {source or 'another channel'}",
         "video": "its own sound",
         "crackle": "a crackling fire",
         "none": "no sound",

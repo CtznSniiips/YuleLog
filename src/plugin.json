@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "YuleLog",
-  "version": "0.2.9",
+  "version": "0.2.10",
   "description": "Cozy fireplace channels: a looping fire (or any channel) with music from Navidrome/Subsonic, Music Assistant, SUB/WAVE or another channel's audio, plus a now-playing overlay.",
   "author": "CtznSniiips",
   "license": "MIT",

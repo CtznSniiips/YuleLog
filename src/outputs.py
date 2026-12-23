@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
 from . import config as _config
+from . import dispatcharr_proxy as _proxy
 
 logger = logging.getLogger(__name__)
 
@@ -96,7 +97,7 @@ def export_logos(settings, fs):
         return None
 
 
-def build_xmltv(settings, port, now=None, days=7, logos_dir=None):
+def build_xmltv(settings, port, now=None, days=7, logos_dir=None, channel_names=None):
     now = now or datetime.now(timezone.utc)
     start = now.replace(minute=0, second=0, microsecond=0) - timedelta(hours=now.hour % 4)
     out = ['<?xml version="1.0" encoding="UTF-8"?>', '<tv generator-info-name="YuleLog">']
@@ -107,7 +108,7 @@ def build_xmltv(settings, port, now=None, days=7, logos_dir=None):
                    f'<icon src="{html.escape(_config.logo_url(settings, n, port, logos_dir))}"/></channel>')
     for n in range(1, count + 1):
         ch = _config.channel(settings, n)
-        desc = html.escape(_config.describe_channel(settings, n))
+        desc = html.escape(_config.describe_channel(settings, n, channel_names))
         t = start
         end = start + timedelta(days=days)
         while t < end:
@@ -136,7 +137,9 @@ def publish(settings, data_dir, dispatch_internal, fs=None):
         epg_path = os.path.join(data_dir, EPG_FILE)
         logos_dir = export_logos(settings, fs)
         _atomic_write(m3u_path, _config.m3u_content(settings, port, logos_dir))
-        _atomic_write(epg_path, build_xmltv(settings, port, logos_dir=logos_dir))
+        names = _proxy.channel_names({_config.channel(settings, n)["audio_channel"]
+                                      for n in range(1, _config.channel_count(settings) + 1)})
+        _atomic_write(epg_path, build_xmltv(settings, port, logos_dir=logos_dir, channel_names=names))
         account, created = M3UAccount.objects.update_or_create(
             name=_config.M3U_ACCOUNT_NAME,
             defaults={"file_path": m3u_path, "is_active": True, "account_type": "STD", "refresh_interval": 0},

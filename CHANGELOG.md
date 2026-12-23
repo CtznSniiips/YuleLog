@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.10 - 2026-12-22
+
+- The guide description names the channel the audio comes from ("audio from Radio: Jolly Christmas") instead of
+  saying "another channel". Press **Create / Update Channels** to refresh the guide.
+
 ## 0.2.9 - 2026-12-22
 
 - **XMPlaylist** can be chosen as the SiriusXM track info source (SiriusXM now playing section). StellarTunerLog is
