@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.16 - 2026-12-24
+
+- Local videos now live in one place, `/data/plugins/_data/yulelog/videos/`. Folders inside it are allowed, and
+  every video is listed by name in each channel's Video setting. Uploads and downloads already went there.
+- *Video folder* is gone for new setups, and *Video file path or URL* is now *Video URL*. Channels already using a
+  video folder or a file path keep working.
+- If a channel's video file has been moved or deleted, the built-in fireplace plays instead, and the log names the
+  missing file.
+- The upload page lists videos in folders, keeps accented letters in file names, and can delete files that were
+  copied in with characters such as apostrophes in their names.
+
 ## 0.2.15 - 2026-12-23
 
 - **Test Connections** now tells you whether other players can use the channels YuleLog reads at the same time, and

@@ -15,6 +15,8 @@ import time
 import urllib.parse
 from http.cookies import SimpleCookie
 
+from . import config as _config
+
 logger = logging.getLogger(__name__)
 
 COOKIE = "yulelog_session"
@@ -44,7 +46,8 @@ def _default_authenticate(username, password):
 
 class UploadApp:
     def __init__(self, data_dir, authenticate=None, on_change=None):
-        self.video_dir = os.path.join(data_dir, "videos")
+        self.data_dir = data_dir
+        self.video_dir = _config.video_dir(data_dir)
         self.authenticate = authenticate or _default_authenticate
         self.on_change = on_change
         self.sessions = {}
@@ -76,16 +79,12 @@ class UploadApp:
         return len(hits) >= MAX_FAILURES
 
     def videos(self):
-        try:
-            names = sorted(os.listdir(self.video_dir))
-        except OSError:
-            return []
         out = []
-        for n in names:
-            path = os.path.join(self.video_dir, n)
-            if n.startswith(".") or n.endswith(".part") or not os.path.isfile(path):
-                continue
-            out.append({"name": n, "size": os.path.getsize(path)})
+        for name in _config.library_videos(self.data_dir):
+            try:
+                out.append({"name": name, "size": os.path.getsize(os.path.join(self.video_dir, name))})
+            except OSError:
+                pass
         return out
 
     # ------------------------------------------------------------ wsgi
@@ -116,7 +115,15 @@ class UploadApp:
         if path == "/api/videos" and method == "GET":
             return self._reply(start_response, "200 OK", {"videos": self.videos()})
         if path.startswith("/api/videos/"):
-            name = safe_name(path[len("/api/videos/"):])
+            try:                                    # WSGI hands over UTF-8 names as latin-1
+                raw = path[len("/api/videos/"):].encode("latin-1").decode("utf-8")
+            except UnicodeError:
+                raw = path[len("/api/videos/"):]
+            # Files in folders are listed but not deleted from here: a folder may be a
+            # mounted share. Deleting needs the exact name, not a cleaned-up one.
+            if method == "DELETE" and ("/" in raw or raw not in _config.library_videos(self.data_dir)):
+                return self._reply(start_response, "404 Not Found", {"error": "no such uploaded video"})
+            name = raw if method == "DELETE" else safe_name(raw)
             if not name:
                 return self._reply(start_response, "400 Bad Request", {"error": "invalid file name"})
             if method == "PUT":
@@ -126,6 +133,8 @@ class UploadApp:
                     os.remove(os.path.join(self.video_dir, name))
                 except FileNotFoundError:
                     return self._reply(start_response, "404 Not Found", {"error": "no such video"})
+                except OSError as exc:
+                    return self._reply(start_response, "500 Internal Server Error", {"error": str(exc)})
                 self._changed()
                 return self._reply(start_response, "200 OK", {"deleted": name})
         if path == "/api/logout" and method == "POST":
@@ -213,8 +222,9 @@ button.ghost{background:transparent;color:var(--dim);border:1px solid var(--line
 .row span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.size{color:var(--dim);flex:none!important}
 progress{width:100%;height:10px;accent-color:var(--accent)}.err{color:#ff8a7a}.hidden{display:none}
 </style></head><body><main>
-<h1>YuleLog videos</h1><p>Upload fireplace videos of any size or format. They show up as "Uploaded: &lt;name&gt;" in each
-channel's Video list after you click <b>Reload Video List</b> in YuleLog's settings.</p>
+<h1>YuleLog videos</h1><p>Upload fireplace videos of any size or format. They show up in each channel's
+Video list after you click <b>Reload Video List</b> in YuleLog's settings. Videos in folders are listed here too, but
+can only be deleted from the folder itself.</p>
 <div id="login" class="card hidden"><form id="lf"><input id="u" placeholder="Dispatcharr admin username" autocomplete="username">
 <input id="p" type="password" placeholder="Password" autocomplete="current-password"><button>Sign in</button>
 <div id="lerr" class="err"></div></form></div>
@@ -225,9 +235,10 @@ channel's Video list after you click <b>Reload Video List</b> in YuleLog's setti
 const $=s=>document.querySelector(s);const H={'X-YuleLog':'1'};
 const fmt=b=>b>1e9?(b/1e9).toFixed(2)+' GB':(b/1e6).toFixed(1)+' MB';
 function esc(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML}
+const attr=s=>esc(s).replace(/"/g,'&quot;');
 async function load(){const r=await fetch('api/videos');if(r.status==401){$('#login').classList.remove('hidden');$('#app').classList.add('hidden');return}
 $('#login').classList.add('hidden');$('#app').classList.remove('hidden');const d=await r.json();
-$('#list').innerHTML=d.videos.length?d.videos.map(v=>`<div class="row"><span>${esc(v.name)}</span><span class="size">${fmt(v.size)}</span><button class="ghost" data-n="${esc(v.name)}">Delete</button></div>`).join(''):'<p>No videos yet.</p>';
+$('#list').innerHTML=d.videos.length?d.videos.map(v=>`<div class="row"><span>${esc(v.name)}</span><span class="size">${fmt(v.size)}</span>${v.name.includes('/')?'':`<button class="ghost" data-n="${attr(v.name)}">Delete</button>`}</div>`).join(''):'<p>No videos yet.</p>';
 document.querySelectorAll('[data-n]').forEach(b=>b.onclick=async()=>{if(confirm('Delete '+b.dataset.n+'?')){await fetch('api/videos/'+encodeURIComponent(b.dataset.n),{method:'DELETE',headers:H});load()}})}
 $('#lf').onsubmit=async e=>{e.preventDefault();const r=await fetch('api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:$('#u').value,password:$('#p').value})});
 if(r.ok){$('#p').value='';load()}else{$('#lerr').textContent=(await r.json()).error}};

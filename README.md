@@ -8,7 +8,7 @@ Each YuleLog channel mixes:
 | Video | Audio |
 |---|---|
 | A built-in **stone** or **red brick** fireplace | **Navidrome / Subsonic**: whole library, playlists, genres or starred tracks, filtered by rating and year |
-| A video you downloaded into YuleLog, or any file path / URL | **Music Assistant**: playlists, genres, favorites, or any item (Spotify, Tidal, radio...) |
+| Your own videos, picked from a list, or a video URL | **Music Assistant**: playlists, genres, favorites, or any item (Spotify, Tidal, radio...) |
 | Any **Dispatcharr channel** | **Another Dispatcharr channel's audio** (e.g. a SiriusXM holiday station) |
 | An uploaded image, or black | **SUB/WAVE** AI radio, with the DJ's track info and album art |
 | | The video's own sound, a crackling fire, or nothing |
@@ -73,39 +73,38 @@ Dispatcharr's logo folder (`/data/logos/yulelog/`), because Dispatcharr won't lo
 
 ## Fireplace footage
 
-YuleLog ships two short fireplace loops (stone and red brick). To use your own videos (any size or format FFmpeg can read), use any of these, then click
-**Reload Video List**:
+YuleLog ships two short fireplace loops (stone and red brick). Your own videos (any size or format FFmpeg can read) go
+in one place, the **video library**:
 
-- **Upload page**: turn on *Video upload page* under *Fireplace videos* and restart Dispatcharr. Open
+`/data/plugins/_data/yulelog/videos/`
+
+`/data` is the volume Dispatcharr already uses, so the folder is on your host too, under whatever you mapped to `/data`.
+(If yours is named differently, the exact path is shown under *Fireplace videos* in the settings.) Add videos by:
+
+- **Copying them in.** Best for large files. Folders are fine, up to four deep.
+- **The upload page**: turn on *Video upload page* under *Fireplace videos* and restart Dispatcharr. Open
   `http://<dispatcharr-host>:9394/`, sign in with a Dispatcharr admin account, and drag videos in. If Dispatcharr
   runs in Docker with port mappings (not host networking), publish port 9394 as well.
-- **Video folder**: point YuleLog at a folder of your own (see below). Best for large files.
 - **Download**: paste a direct video link into *Video URL to download* and click **Download Video**.
 
-Videos added with the upload page or download go into YuleLog's own data directory
-(`/data/plugins/_data/…/videos`) and are listed as *Uploaded:*. That folder belongs to the plugin, so keep large
-or hard-to-replace videos in a video folder instead.
+Then click **Reload Video List** and choose the video in a channel's *Video* setting, where it's listed by name, such as
+`Christmas/Stone hearth.mp4`. Reloading restarts any YuleLog channel that is playing.
+
+> **Uninstalling:** Dispatcharr asks whether to keep or delete YuleLog's data. *Delete* removes these videos too.
+
+**Videos on a share.** To keep them elsewhere, mount that folder inside the library, for example container path
+`/data/plugins/_data/yulelog/videos/NAS`. Mount it read-only to protect your originals, and
+remove the mount before uninstalling YuleLog with *Delete*.
+With Docker Compose: `- /mnt/user/Media/Yule Log:/data/plugins/_data/yulelog/videos/NAS:ro`.
+
+**Coming from 0.2.15 or earlier?** Channels that use *Video folder* or a typed file path keep working. To switch, move
+the videos into the library, click **Reload Video List**, choose them again in each channel, then clear *Old video
+folder*.
 
 **Random start.** Each channel's *Start the video at a random point* (on by default) begins video files a minute
 or longer at a random spot each time the channel starts, so a long video doesn't always open the same way. It
 then plays to the end and carries on from the beginning, so the whole video still plays in order. Short loops
 (like the built-in ones) always start at the beginning.
-
-### Setting up a video folder
-
-There is no video folder by default: *Video folder* under *Fireplace videos* starts empty. It must be a path
-**inside the Dispatcharr container**. Two ways to get one:
-
-- **Use Dispatcharr's existing `/data` volume (no new mount).** `/data` is already mapped to a folder on the
-  host. Create `yulelog-videos` there, copy your videos in,
-  and set *Video folder* to `/data/yulelog-videos`.
-- **Mount a share** if you'd rather keep big files elsewhere. Add a path to the Dispatcharr container, such as container `/yulelog-videos` → host
-  `/mnt/user/Media/Yule Log` (read-only is fine), restart the container, and set *Video folder* to
-  `/yulelog-videos`. With Docker Compose that's a volume line like `- /mnt/user/Media/Yule Log:/yulelog-videos:ro`.
-
-Then save the settings and click **Reload Video List**: the video choices are built when the plugin loads, so new
-files only show up after a reload. Each channel's *Video* list shows them as *Folder: name.mp4*. Files up to two
-folders deep are listed; add more any time and reload again.
 
 ### Preparing your own video
 

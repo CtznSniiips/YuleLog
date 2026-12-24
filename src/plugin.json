@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "YuleLog",
-  "version": "0.2.15",
+  "version": "0.2.16",
   "description": "Cozy fireplace channels: a looping fire (or any channel) with music from Navidrome/Subsonic, Music Assistant, SUB/WAVE or another channel's audio, plus a now-playing overlay.",
   "author": "CtznSniiips",
   "license": "MIT",
@@ -57,7 +57,7 @@
     {
       "id": "reload_lists",
       "label": "Reload Video List",
-      "description": "Pick up videos added through the upload page, the video folder or downloads. Reloads the plugin; active YuleLog streams restart.",
+      "description": "Pick up videos copied into the video library, uploaded or downloaded. Reloads the plugin; active YuleLog streams restart.",
       "button_label": "Reload",
       "button_variant": "outline",
       "button_color": "blue"

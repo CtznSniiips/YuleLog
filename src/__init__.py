@@ -88,6 +88,10 @@ class Plugin:
         server_mod = _load("server")
         outputs = _load("outputs")
         settings = _settings(context)
+        try:                                        # so there is a folder to copy videos into
+            os.makedirs(_cfg().video_dir(context["data_dir"]), exist_ok=True)
+        except OSError as exc:
+            logger.warning("YuleLog could not create its video folder: %s", exc)
         srv = server_mod.YuleLogServer(_port(settings), data_dir=context["data_dir"],
                                        get_settings=lambda: _settings(context))
         state = {"next": 0.0}
@@ -303,7 +307,7 @@ class Plugin:
         name = "".join(ch if ch.isalnum() or ch in " ._-" else "_" for ch in name).strip(" .") or "video.mp4"
         if not name.lower().endswith(_cfg().VIDEO_EXTS):
             name += ".mp4"
-        vdir = os.path.join(data_dir, "videos")
+        vdir = _cfg().video_dir(data_dir)
         os.makedirs(vdir, exist_ok=True)
         dest = os.path.join(vdir, name)
         tmp = dest + ".part"
@@ -332,5 +336,5 @@ class Plugin:
             except OSError:
                 pass
             return {"status": "error", "message": f"Download failed: {exc}"}
-        return {"status": "ok", "message": f"Saved {name}. Pick 'Uploaded: {name}' as a channel's video.",
+        return {"status": "ok", "message": f"Saved {name}. Pick '{name}' as a channel's video.",
                 "_dispatcharr": {"refresh": "plugin"}}

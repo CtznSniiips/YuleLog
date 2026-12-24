@@ -287,6 +287,10 @@ class YuleLogServer:
         except ValueError as exc:
             logger.warning("YuleLog channel %s is not configured: %s", slot, exc)
             return self._unavailable(start_response, f"YuleLog channel {slot}: {exc}", 30)
+        missing = _config.replace_missing_video(cfg, _CODE_DIR)
+        if missing:
+            logger.warning("YuleLog channel %s (%s): video file %s was not found, so the built-in fireplace is playing. "
+                           "Choose the video again in the channel's settings.", slot, ch["name"], missing)
         ignored = _config.unused_audio_channel(ch)
         if ignored:
             logger.warning("YuleLog channel %s (%s): %s", slot, ch["name"], ignored)

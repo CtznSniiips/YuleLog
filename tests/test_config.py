@@ -100,7 +100,21 @@ def test_custom_video_url_vs_file():
     assert build(base(ch1_video="custom", ch1_video_custom="http://x/live.m3u8"))["video"]["kind"] == "live"
     assert build(base(ch1_video="custom", ch1_video_custom="/media/fire.mkv"))["video"] == \
         {"kind": "file", "path": "/media/fire.mkv", "random_start": True}
-    assert build(base(ch1_video="lib:../../etc/passwd"))["video"]["path"] == "/data/videos/passwd"
+
+
+def test_video_library(tmp_path):
+    lib = tmp_path / "videos"
+    for name in ("top.mp4", "odd.hevc", "half.mp4.part", ".hidden.mp4", "Christmas/stone.MKV", "Christmas/cover.jpg",
+                 "NAS/a/b/c/ok.mp4", "NAS/a/b/c/d/deep.mp4", "@eaDir/thumb.mp4", ".trash/x.mp4"):
+        (lib / name).parent.mkdir(parents=True, exist_ok=True)
+        (lib / name).write_bytes(b"x")
+    assert c.library_videos(str(tmp_path)) == ["odd.hevc", "top.mp4", "Christmas/stone.MKV", "NAS/a/b/c/ok.mp4"]
+    assert c.library_videos(str(tmp_path / "none")) == [] == c.library_videos(None)
+    assert build(base(ch1_video="lib:log.webm"))["video"]["path"] == "/data/videos/log.webm"
+    assert build(base(ch1_video="lib:Christmas/stone.MKV"))["video"]["path"] == "/data/videos/Christmas/stone.MKV"
+    for bad in ("../../etc/passwd", "a/../../x", "/etc/passwd", "", ".."):
+        with pytest.raises(ValueError):
+            build(base(ch1_video=f"lib:{bad}"))
 
 
 def test_m3u_and_xmltv():
@@ -131,6 +145,18 @@ def test_publish_looks_up_the_names(monkeypatch, tmp_path):
     outputs.publish({"ch1_audio": "channel", "ch1_audio_channel": "7"}, str(tmp_path), lambda n, args: "t")
     assert "7" in asked[0]
     assert "audio from Holly." in (tmp_path / outputs.EPG_FILE).read_text()
+
+
+def test_missing_video_plays_the_built_in_fire(tmp_path):
+    fire = tmp_path / "mine.mp4"
+    fire.write_bytes(b"x")
+    cfg = build(base(ch1_video="custom", ch1_video_custom=str(fire)))
+    assert c.replace_missing_video(cfg, "/code") is None and cfg["video"]["path"] == str(fire)
+    fire.unlink()
+    assert c.replace_missing_video(cfg, "/code") == str(fire)
+    assert cfg["video"]["path"] == "/code/assets/videos/fireplace_stone.mp4"
+    for video in ({"ch1_video_custom": "http://x/fire.mp4"}, {"ch1_video_custom": "http://x/live.m3u8"}):
+        assert c.replace_missing_video(build(base(ch1_video="custom", **video)), "/code") is None
 
 
 def test_video_folder(tmp_path):

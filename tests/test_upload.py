@@ -67,6 +67,24 @@ def test_login_upload_list_delete(server):
     assert len(changes) == 3
 
 
+def test_folders_and_special_names(server):
+    port, tmp, _ = server
+    _, cookie, _ = req(port, "POST", "/api/login", json.dumps({"username": "admin", "password": "pw"}))
+    auth = {"Cookie": cookie.split(";")[0], "X-YuleLog": "1"}
+    assert req(port, "PUT", "/api/videos/F%C3%AAte.mp4", b"x", auth)[0] == 200
+    (tmp / "videos" / "NAS").mkdir()
+    (tmp / "videos" / "NAS" / "fire.mp4").write_bytes(b"xy")
+    (tmp / "videos" / "fire.mp4").write_bytes(b"x")
+    (tmp / "videos" / "Bob's fire.mp4").write_bytes(b"x")           # copied in by hand
+    listing = json.loads(req(port, "GET", "/api/videos", None, auth)[2])["videos"]
+    assert [v["name"] for v in listing] == ["Bob's fire.mp4", "fire.mp4", "F\u00eate.mp4", "NAS/fire.mp4"]
+    assert req(port, "DELETE", "/api/videos/NAS%2Ffire.mp4", None, auth)[0] == 404
+    assert req(port, "DELETE", "/api/videos/..%2Fsecret", None, auth)[0] == 404
+    assert (tmp / "videos" / "NAS" / "fire.mp4").exists() and (tmp / "videos" / "fire.mp4").exists()
+    assert req(port, "DELETE", "/api/videos/Bob%27s%20fire.mp4", None, auth)[0] == 200
+    assert req(port, "DELETE", "/api/videos/F%C3%AAte.mp4", None, auth)[0] == 200
+
+
 def test_login_rate_limit(server):
     port, _, _ = server
     for _ in range(5):

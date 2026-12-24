@@ -62,10 +62,10 @@ def profile_options():
 def video_options(data_dir, settings=None):
     opts = [{"value": v, "label": label} for v, label in _config.BUILTIN_VIDEOS.items()]
     for name in _config.library_videos(data_dir):
-        opts.append({"value": f"lib:{name}", "label": f"Uploaded: {name}"})
+        opts.append({"value": f"lib:{name}", "label": name})
     for rel in _config.folder_videos(_config.gget(settings or {}, "video_folder")):
-        opts.append({"value": f"dir:{rel}", "label": f"Folder: {rel}"})
-    opts += _opts(("channel", "A Dispatcharr channel"), ("custom", "Video file path or URL"),
+        opts.append({"value": f"dir:{rel}", "label": f"Old video folder: {rel}"})
+    opts += _opts(("channel", "A Dispatcharr channel"), ("custom", "Video URL"),
                   ("image", "Uploaded image"), ("black", "Black screen"))
     return opts
 
@@ -202,10 +202,10 @@ def _global_fields(settings, data_dir, cat):
 
         {"id": "sec_videos", "label": "Fireplace videos", "type": "section", "collapsed": True},
         {"id": "videos_info", "label": "Video library", "type": "info", "section": "sec_videos",
-         "description": (f"{len(videos)} uploaded video(s). " if videos else "") +
-         "Add fireplace videos three ways: turn on the upload page below; point 'Video folder' at a folder "
-         "mounted into the Dispatcharr container; or paste a direct link and click 'Download Video'. Then click "
-         "'Reload Video List' so they appear in each channel's Video choices."},
+         "description": f"{len(videos)} video(s) in {_config.video_dir(data_dir)}. Put your own videos there, in "
+         "folders if you like: copy them in, use the upload page below, or paste a direct link and click 'Download "
+         "Video'. Then click 'Reload Video List' and choose one in a channel's Video setting. If you ever uninstall "
+         "YuleLog and choose to delete its data, these videos are deleted too."},
         {"id": "upload_enabled", "label": "Video upload page", "type": "boolean", "section": "sec_videos",
          "default": False,
          "help_text": "Serves a page at http://<dispatcharr-host>:<upload port>/ for uploading videos of any size "
@@ -213,12 +213,14 @@ def _global_fields(settings, data_dir, cat):
                       "it on, and publish the port if Dispatcharr runs in Docker with port mappings."},
         {"id": "upload_port", "label": "Upload page port", "type": "number", "section": "sec_videos",
          "default": G["upload_port"]},
-        {"id": "video_folder", "label": "Video folder (optional)", "type": "string", "section": "sec_videos",
-         "default": "", "placeholder": "/data/yulelog-videos",
-         "help_text": "A folder inside the Dispatcharr container; its videos (two levels deep) are listed too."},
         {"id": "video_download_url", "label": "Video URL to download", "type": "string",
          "section": "sec_videos", "default": "", "placeholder": "https://upload.wikimedia.org/...webm"},
     ]
+    if str(_config.gget(settings, "video_folder") or "").strip():       # only for those who set it before 0.2.16
+        fields.append(
+            {"id": "video_folder", "label": "Old video folder", "type": "string", "section": "sec_videos", "default": "",
+             "help_text": "Still works, but videos now live in the library folder above. To switch: move your videos "
+                          "there, click 'Reload Video List', choose them again in each channel, then clear this."})
     return fields
 
 
@@ -245,8 +247,8 @@ def _channel_fields(n, settings, ch_opts, vid_opts, pl_opts, genre_opts, prof_op
          "options": vid_opts},
         {"id": k("video_channel"), "label": "Video channel", "type": "select", "section": sec,
          "default": "_none", "options": ch_opts, "help_text": "Used when Video is 'A Dispatcharr channel'."},
-        {"id": k("video_custom"), "label": "Video file path or URL", "type": "string", "section": sec,
-         "default": "", "help_text": "Used when Video is 'Video file path or URL'. Files loop; live URLs play as-is."},
+        {"id": k("video_custom"), "label": "Video URL", "type": "string", "section": sec,
+         "default": "", "help_text": "Used when Video is 'Video URL'. Links to video files loop; live streams play as they are."},
         {"id": k("video_random"), "label": "Start the video at a random point", "type": "boolean",
          "section": sec, "default": C["video_random"],
          "help_text": "For video files a minute or longer: each time the channel starts it picks a random spot, "
