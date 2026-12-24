@@ -7,6 +7,10 @@ YuleLog is MIT licensed (see LICENSE). It includes or adapts:
 - **Dispatcharr Multiview** (https://github.com/swvn-dispatch/dispatcharr-multiview, MIT, sethwv) -
   the live-proxy reader in `src/dispatcharr_proxy.py`, the gevent-safe worker launch in
   `src/server.py`, and the module loader in `src/__init__.py` are adapted from it.
+- **yt-dlp** 2026.12.12 (https://github.com/yt-dlp/yt-dlp, The Unlicense) - `src/vendor/yt-dlp`, the unmodified official
+  build. It contains yt-dlp-ejs with meriyah (ISC) and astring (MIT); their notices are inside the file.
+- **QuickJS-NG** 0.19.0 (https://github.com/quickjs-ng/quickjs, MIT) - `src/vendor/qjs-linux-*`, unmodified official
+  builds, used by yt-dlp. License text: `src/vendor/LICENSES.txt`.
 
 Built-in fireplace videos (`src/assets/videos/`, see `CREDITS.md` there) were supplied by the project author
 and are distributed under YuleLog's MIT license.

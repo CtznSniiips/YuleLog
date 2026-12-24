@@ -59,6 +59,15 @@ GLOBAL_DEFAULTS = {
     "stl_sooner": False,
     "video_download_url": "",
     "video_folder": "",
+    "download_minutes": 60,
+    "opt_after_download": True,
+    "opt_resolution": "1080",
+    "opt_codec": "h264",
+    "opt_quality": "balanced",
+    "opt_skip_start": 0,
+    "opt_skip_end": 0,
+    "opt_sound": True,
+    "opt_loop": True,
     "upload_enabled": False,
     "upload_port": 9394,
 }
@@ -266,19 +275,45 @@ def ma_ready(settings):
 
 
 # ---------------------------------------------------------------- videos
+NAS_DIRS = ("@eaDir", "#recycle", "#snapshot", "lost+found")
+LIBRARY_DEPTH = 4             # folders inside the video library
+LIBRARY_LIMIT = 500           # videos listed
+LIBRARY_MAX_DIRS = 2000       # folders looked at, in case a big share is mounted inside
+
+
+def video_dir(data_dir):
+    """The one place for local videos: <plugin data>/videos, which is
+    /data/plugins/_data/yulelog/videos in Dispatcharr."""
+    return os.path.join(data_dir or "", "videos")
+
+
 def library_videos(data_dir):
-    """Files in YuleLog's own video folder (downloads and uploads, any format)."""
-    vdir = os.path.join(data_dir or "", "videos")
-    try:
-        names = sorted(os.listdir(vdir), key=str.casefold)
-    except OSError:
-        return []
-    return [n for n in names if not n.startswith(".") and not n.endswith(".part")
-            and os.path.isfile(os.path.join(vdir, n))]
+    """Videos in the library as relative paths ("a.mp4", "Christmas/b.mkv"). Loose
+    files may have any extension, since uploads can be any format; files in folders
+    need a video one, as folders may hold covers, subtitles and so on."""
+    base = video_dir(data_dir)
+    out, seen = [], 0
+    for root, dirs, files in os.walk(base):
+        seen += 1
+        rel = os.path.relpath(root, base)
+        depth = 0 if rel == "." else rel.count(os.sep) + 1
+        dirs[:] = sorted((d for d in dirs if not d.startswith(".") and d not in NAS_DIRS), key=str.casefold) \
+            if depth < LIBRARY_DEPTH else []
+        for f in sorted(files, key=str.casefold):
+            if f.startswith(".") or f.endswith(".part") or (depth and not f.lower().endswith(VIDEO_EXTS)) \
+                    or not os.path.isfile(os.path.join(root, f)):
+                continue
+            out.append(f if not depth else os.path.join(rel, f))
+            if len(out) >= LIBRARY_LIMIT:
+                return out
+        if seen >= LIBRARY_MAX_DIRS:
+            break
+    return out
 
 
 def folder_videos(folder, limit=500):
-    """Video files (relative paths) in a user folder, two levels deep."""
+    """Video files (relative paths) in the separate folder that versions before
+    0.2.16 could be pointed at. Still listed for anyone who has it set."""
     folder = str(folder or "").strip()
     if not folder or not os.path.isdir(folder):
         return []
@@ -308,7 +343,10 @@ def resolve_video(ch, code_dir, data_dir, port, token, video_folder=""):
         path = os.path.join(code_dir, "assets", "videos", os.path.basename(sel[8:]))
         return {"kind": "file", "path": path}
     if sel.startswith("lib:"):
-        return {"kind": "file", "path": os.path.join(data_dir, "videos", os.path.basename(sel[4:]))}
+        rel = os.path.normpath(sel[4:])
+        if os.path.isabs(rel) or rel.split(os.sep)[0] in (".", ".."):
+            raise ValueError("the selected video is not in YuleLog's video library")
+        return {"kind": "file", "path": os.path.join(video_dir(data_dir), rel)}
     if sel.startswith("dir:"):
         path = _inside(video_folder, sel[4:]) if video_folder else None
         if not path:
@@ -322,12 +360,12 @@ def resolve_video(ch, code_dir, data_dir, port, token, video_folder=""):
     if sel == "custom":
         value = str(ch["video_custom"] or "").strip()
         if not value:
-            raise ValueError("enter a video file path or URL")
+            raise ValueError("enter a video URL")
         parsed = urllib.parse.urlsplit(value)
         is_url = parsed.scheme in ("http", "https", "rtmp", "rtsp", "udp", "srt")
         if is_url and not parsed.path.lower().endswith((".mp4", ".mkv", ".mov", ".webm", ".m4v", ".gif")):
             return {"kind": "live", "url": value}
-        return {"kind": "file", "path": value}
+        return {"kind": "file", "path": value}       # a web file, or a local path set before 0.2.16
     if sel == "image":
         path = str(ch["video_image"] or "").strip()
         if not path:
@@ -350,6 +388,17 @@ def unused_audio_channel(ch):
         return None
     return ("an Audio channel is selected but Audio is not set to 'Another Dispatcharr channel', "
             "so its sound is not used")
+
+
+def replace_missing_video(cfg, code_dir):
+    """If the channel's local video file is gone (moved or deleted), switch to the
+    built-in fire so the channel still plays. Returns the missing path, or None."""
+    video = cfg["video"]
+    path = str(video.get("path") or "")
+    if video.get("kind") != "file" or "://" in path or os.path.isfile(path):
+        return None
+    video["path"] = os.path.join(code_dir, "assets", "videos", BUILTIN_VIDEO[8:])
+    return path
 
 
 def build_worker_config(settings, n, *, code_dir, data_dir, port, token, channel_names=None):

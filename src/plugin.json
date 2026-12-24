@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "YuleLog",
-  "version": "0.2.15",
+  "version": "0.2.20",
   "description": "Cozy fireplace channels: a looping fire (or any channel) with music from Navidrome/Subsonic, Music Assistant, SUB/WAVE or another channel's audio, plus a now-playing overlay.",
   "author": "CtznSniiips",
   "license": "MIT",
@@ -48,16 +48,24 @@
     {
       "id": "download_video",
       "label": "Download Video",
-      "description": "Download the video from 'Video URL to download' into YuleLog's video library (up to 2 GB).",
+      "description": "Download the YouTube video or video file under 'Download a video' and optimize it with the options there, in one step. Progress shows under Tasks on this page; View history there has the details.",
       "button_label": "Download",
       "button_variant": "outline",
       "button_color": "orange",
       "async": true
     },
     {
+      "id": "stop_download",
+      "label": "Stop Download",
+      "description": "Stop the video download that is running, including optimizing it.",
+      "button_label": "Stop",
+      "button_variant": "outline",
+      "button_color": "red"
+    },
+    {
       "id": "reload_lists",
       "label": "Reload Video List",
-      "description": "Pick up videos added through the upload page, the video folder or downloads. Reloads the plugin; active YuleLog streams restart.",
+      "description": "Pick up videos copied into the video library, uploaded or downloaded. Reloads the plugin; active YuleLog streams restart.",
       "button_label": "Reload",
       "button_variant": "outline",
       "button_color": "blue"

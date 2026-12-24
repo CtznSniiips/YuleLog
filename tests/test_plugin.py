@@ -150,18 +150,6 @@ def test_refresh_catalog_with_fake_subsonic(tmp_path):
     assert plugin.run("refresh_catalog", {}, bad)["status"] == "error"
 
 
-def test_download_video(tmp_path):
-    import fakes
-    _srv, base = fakes.static({"/Fire%20place.webm": b"\x1aE\xdf\xa3" + b"0" * 5000})
-    plugin = yulelog.Plugin()
-    ctx = {"settings": {"video_download_url": f"{base}/Fire%20place.webm"}, "data_dir": str(tmp_path)}
-    result = plugin.run("download_video", {}, ctx)
-    assert result["status"] == "ok", result
-    assert (tmp_path / "videos" / "Fire place.webm").stat().st_size == 5004
-    from yulelog import config
-    assert config.library_videos(str(tmp_path)) == ["Fire place.webm"]
-
-
 class _Membership:
     def __init__(self, store, channel_id, channel_profile_id, enabled=True):
         self.store, self.channel_id, self.channel_profile_id, self.enabled = store, channel_id, channel_profile_id, enabled

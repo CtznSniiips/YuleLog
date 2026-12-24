@@ -62,10 +62,10 @@ def profile_options():
 def video_options(data_dir, settings=None):
     opts = [{"value": v, "label": label} for v, label in _config.BUILTIN_VIDEOS.items()]
     for name in _config.library_videos(data_dir):
-        opts.append({"value": f"lib:{name}", "label": f"Uploaded: {name}"})
+        opts.append({"value": f"lib:{name}", "label": name})
     for rel in _config.folder_videos(_config.gget(settings or {}, "video_folder")):
-        opts.append({"value": f"dir:{rel}", "label": f"Folder: {rel}"})
-    opts += _opts(("channel", "A Dispatcharr channel"), ("custom", "Video file path or URL"),
+        opts.append({"value": f"dir:{rel}", "label": f"Old video folder: {rel}"})
+    opts += _opts(("channel", "A Dispatcharr channel"), ("custom", "Video URL"),
                   ("image", "Uploaded image"), ("black", "Black screen"))
     return opts
 
@@ -200,12 +200,12 @@ def _global_fields(settings, data_dir, cat):
         {"id": "stl_feed_url", "label": "StellarTunerLog feed URL override", "type": "string", "section": "sec_sxm",
          "default": "", "help_text": "Advanced. Leave blank."},
 
-        {"id": "sec_videos", "label": "Fireplace videos", "type": "section", "collapsed": True},
+        {"id": "sec_videos", "label": "Video library", "type": "section", "collapsed": True},
         {"id": "videos_info", "label": "Video library", "type": "info", "section": "sec_videos",
-         "description": (f"{len(videos)} uploaded video(s). " if videos else "") +
-         "Add fireplace videos three ways: turn on the upload page below; point 'Video folder' at a folder "
-         "mounted into the Dispatcharr container; or paste a direct link and click 'Download Video'. Then click "
-         "'Reload Video List' so they appear in each channel's Video choices."},
+         "description": f"{len(videos)} video(s) in {_config.video_dir(data_dir)}. Put your own videos there, in "
+         "folders if you like: copy them in, use the upload page below, or download one in the next "
+         "section. Then click 'Reload Video List' and choose one in a channel's Video setting. If you ever uninstall "
+         "YuleLog and choose to delete its data, these videos are deleted too."},
         {"id": "upload_enabled", "label": "Video upload page", "type": "boolean", "section": "sec_videos",
          "default": False,
          "help_text": "Serves a page at http://<dispatcharr-host>:<upload port>/ for uploading videos of any size "
@@ -213,12 +213,46 @@ def _global_fields(settings, data_dir, cat):
                       "it on, and publish the port if Dispatcharr runs in Docker with port mappings."},
         {"id": "upload_port", "label": "Upload page port", "type": "number", "section": "sec_videos",
          "default": G["upload_port"]},
-        {"id": "video_folder", "label": "Video folder (optional)", "type": "string", "section": "sec_videos",
-         "default": "", "placeholder": "/data/yulelog-videos",
-         "help_text": "A folder inside the Dispatcharr container; its videos (two levels deep) are listed too."},
-        {"id": "video_download_url", "label": "Video URL to download", "type": "string",
-         "section": "sec_videos", "default": "", "placeholder": "https://upload.wikimedia.org/...webm"},
+
+        {"id": "sec_download", "label": "Download a video", "type": "section", "collapsed": True},
+        {"id": "video_download_url", "label": "Video link", "type": "string",
+         "section": "sec_download", "default": "", "placeholder": "https://www.youtube.com/watch?v=...",
+         "help_text": "A YouTube video, or a direct link to a video file. Set the options below, then click 'Download "
+                      "Video'. Only download videos you have permission to use, such as your own or Creative Commons ones."},
+        {"id": "download_minutes", "label": "Download at most (minutes)", "type": "number", "section": "sec_download",
+         "default": G["download_minutes"], "min": 0,
+         "help_text": "0 downloads the entire video. Channels loop, so an hour of a 10-hour video is usually plenty; "
+                      "a whole one can take 10 GB or more and hours to optimize."},
+        {"id": "opt_after_download", "label": "Optimize after downloading", "type": "boolean",
+         "section": "sec_download", "default": G["opt_after_download"],
+         "help_text": "Uses the options below to make a smaller file that loops smoothly. Off: the video is kept as it "
+                      "was downloaded, and only the time limit applies. Runs in the background on half of the CPU; an "
+                      "hour of video can take from several minutes to a few hours."},
+        {"id": "opt_codec", "label": "Format", "type": "select", "section": "sec_download", "default": G["opt_codec"],
+         "options": _opts(("h264", "H.264 (faster to convert)"), ("h265", "H.265 (smaller file, about 3x slower to convert)")),
+         "help_text": "This is only how the file is stored. Channels are always sent in the format set under output."},
+        {"id": "opt_quality", "label": "File size", "type": "select", "section": "sec_download",
+         "default": G["opt_quality"],
+         "options": _opts(("best", "Best quality"), ("balanced", "Balanced"), ("small", "Smallest file")),
+         "help_text": "At most, per hour of 1080p: Best 3.7 GB, Balanced 2.1 GB, Smallest 1.2 GB. With H.265: 2.3, 1.4 "
+                      "and 0.8 GB. Calm fires usually come out much smaller."},
+        {"id": "opt_resolution", "label": "Resolution", "type": "select", "section": "sec_download",
+         "default": G["opt_resolution"], "options": _opts(("1080", "1080p"), ("720", "720p"), ("0", "Same as the original")),
+         "help_text": "Videos are never enlarged."},
+        {"id": "opt_skip_start", "label": "Skip at the start (seconds)", "type": "number", "section": "sec_download",
+         "default": 0, "help_text": "Cuts off an intro."},
+        {"id": "opt_skip_end", "label": "Skip at the end (seconds)", "type": "number", "section": "sec_download",
+         "default": 0, "help_text": "Cuts off an outro. Not needed if the length limit already ends the video earlier."},
+        {"id": "opt_loop", "label": "Smooth loop", "type": "boolean", "section": "sec_download", "default": G["opt_loop"],
+         "help_text": "Fades the end into the beginning over 2 seconds, so the restart is hard to notice."},
+        {"id": "opt_sound", "label": "Keep the video's own sound", "type": "boolean", "section": "sec_download",
+         "default": G["opt_sound"], "help_text": "Only needed for channels that use the video's own sound."},
     ]
+    if str(_config.gget(settings, "video_folder") or "").strip():       # only for those who set it before 0.2.16
+        fields.append(
+            {"id": "video_folder", "label": "Old video folder", "type": "string", "section": "sec_videos", "default": "",
+             "help_text": "Still works, but videos now live in the library folder above. To switch: move your videos "
+                          "there, click 'Reload Video List', choose them again in each channel, then clear this."})
     return fields
 
 
@@ -245,8 +279,8 @@ def _channel_fields(n, settings, ch_opts, vid_opts, pl_opts, genre_opts, prof_op
          "options": vid_opts},
         {"id": k("video_channel"), "label": "Video channel", "type": "select", "section": sec,
          "default": "_none", "options": ch_opts, "help_text": "Used when Video is 'A Dispatcharr channel'."},
-        {"id": k("video_custom"), "label": "Video file path or URL", "type": "string", "section": sec,
-         "default": "", "help_text": "Used when Video is 'Video file path or URL'. Files loop; live URLs play as-is."},
+        {"id": k("video_custom"), "label": "Video URL", "type": "string", "section": sec,
+         "default": "", "help_text": "Used when Video is 'Video URL'. Links to video files loop; live streams play as they are."},
         {"id": k("video_random"), "label": "Start the video at a random point", "type": "boolean",
          "section": sec, "default": C["video_random"],
          "help_text": "For video files a minute or longer: each time the channel starts it picks a random spot, "
