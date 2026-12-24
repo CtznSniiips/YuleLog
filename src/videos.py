@@ -1,4 +1,5 @@
-"""Getting videos into the library: downloads, YouTube links and "Optimize Video".
+"""Getting videos into the library: downloads and YouTube links, optimized on the way in.
+Videos people add themselves are never changed.
 
 Runs in Dispatcharr's background worker as one job at a time. Nothing here needs
 Django. YouTube links use the bundled yt-dlp with the bundled QuickJS engine."""
@@ -57,7 +58,7 @@ def options(settings):
         "quality": g("opt_quality") if g("opt_quality") in QUALITY["h264"] else "balanced",
         "skip_start": max(0, _config._int(g("opt_skip_start"), 0)),
         "skip_end": max(0, _config._int(g("opt_skip_end"), 0)),
-        "length": max(0, _config._int(g("opt_length"), 0)) * 60,
+        "length": max(0, _config._int(g("download_minutes"), 60)) * 60,
         "sound": _config._bool(g("opt_sound"), True),
         "loop": _config._bool(g("opt_loop"), True),
         "fps": _config._int(g("output_fps"), 30) or 30,
@@ -82,8 +83,7 @@ def job(data_dir):
         try:
             fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
-            raise RuntimeError("another video is still being downloaded or optimized; wait for it, or click "
-                               "'Stop Video Job'") from None
+            raise RuntimeError("another video is still being downloaded; wait for it, or click 'Stop Download'") from None
         shutil.rmtree(work, ignore_errors=True)         # left by a job that was cut off
         os.makedirs(work)
         try:
@@ -282,12 +282,12 @@ def plan(info, opt):
             "height": height, "max_bytes": int((limit + 160) * 1000 / 8 * out_length), "threads": threads}
 
 
-def optimize(source, folder, stem, opt, data_dir, progress, *, dest=None):
+def optimize(source, folder, stem, opt, data_dir, progress):
     """Convert ``source`` into ``folder``. Returns (file name, summary)."""
     info = probe(source)
     p = plan(info, opt)
     _need_space(folder, min(p["max_bytes"], info["size"]))
-    name = dest or free_name(folder, f"{stem} ({min(p['width'], p['height'])}p {LABELS[opt['codec']]})", ".mp4")
+    name = free_name(folder, f"{stem} ({min(p['width'], p['height'])}p {LABELS[opt['codec']]})", ".mp4")
     part = os.path.join(folder, f".{name}.part")
     cmd = [_bin("ffmpeg"), "-hide_banner", "-nostdin", "-v", "error", "-progress", "pipe:1", "-y"]
     for cut in p["inputs"]:
@@ -318,31 +318,6 @@ def optimize(source, folder, stem, opt, data_dir, progress, *, dest=None):
             pass
     return name, (f"{_clock(made['duration'])}, {made['width']}x{made['height']} {LABELS[opt['codec']]}, "
                   f"{_size(made['size'])} (was {_clock(info['duration'])}, {_size(info['size'])})")
-
-
-def optimize_library_video(settings, data_dir, report):
-    rel = str(settings.get("opt_video") or "")
-    if rel not in _config.library_videos(data_dir):
-        raise ValueError("choose a video from the library first, then click Save")
-    source = os.path.join(_config.video_dir(data_dir), rel)
-    folder, stem = os.path.dirname(source), os.path.splitext(os.path.basename(source))[0]
-    replace = _config._bool(settings.get("opt_replace"), False)
-    if not os.access(folder, os.W_OK):                  # a share mounted read-only
-        if replace:
-            raise ValueError("that folder is read-only, so the original can't be replaced")
-        folder = _config.video_dir(data_dir)
-    with job(data_dir):
-        name, summary = optimize(source, folder, stem, options(settings), data_dir,
-                                 lambda done, text: report(int(done * 100), text),
-                                 dest=None if not replace else f"{stem}.mp4" if source.lower().endswith(".mp4")
-                                 else free_name(folder, stem, ".mp4"))
-        shown = os.path.relpath(os.path.join(folder, name), _config.video_dir(data_dir))
-        if replace and shown != rel:
-            os.remove(source)
-    if replace and shown == rel:
-        return f"Replaced '{rel}': {summary}. Channels use the new file the next time they start."
-    return (f"{'Replaced' if replace else 'Saved'} '{shown}': {summary}. Click 'Reload Video List', then choose it "
-            "in a channel's Video setting.")
 
 
 # ------------------------------------------------------------------ downloads
@@ -503,11 +478,11 @@ def download(settings, data_dir, report):
     url = str(settings.get("video_download_url") or "").strip()
     parts = urllib.parse.urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.netloc:
-        raise ValueError("enter a YouTube link or an http(s) link to a video file first, then click Save")
+        raise ValueError("enter a YouTube link or an http(s) link to a video file first")
     library = _config.video_dir(data_dir)
     os.makedirs(library, exist_ok=True)
     convert = _config._bool(_config.gget(settings, "opt_after_download"), True)
-    opt = dict(options(settings), length=max(0, _config._int(_config.gget(settings, "download_minutes"), 60)) * 60)
+    opt = options(settings)
     if not convert:                                     # trimming is part of optimizing
         opt.update(skip_start=0, skip_end=0)
     share = 0.4 if convert else 1.0                     # how much of the progress bar is the download

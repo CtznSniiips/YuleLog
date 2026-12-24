@@ -79,14 +79,14 @@ in one place, the **video library**:
 `/data/plugins/_data/yulelog/videos/`
 
 `/data` is the volume Dispatcharr already uses, so the folder is on your host too, under whatever you mapped to `/data`.
-(If yours is named differently, the exact path is shown under *Fireplace videos* in the settings.) Add videos by:
+(If yours is named differently, the exact path is shown under *Video library* in the settings.) Add videos by:
 
 - **Copying them in.** Best for large files. Folders are fine, up to four deep.
-- **The upload page**: turn on *Video upload page* under *Fireplace videos* and restart Dispatcharr. Open
+- **The upload page**: turn on *Video upload page* under *Video library* and restart Dispatcharr. Open
   `http://<dispatcharr-host>:9394/`, sign in with a Dispatcharr admin account, and drag videos in. If Dispatcharr
   runs in Docker with port mappings (not host networking), publish port 9394 as well.
-- **Download**: paste a YouTube link, or a direct link to a video file, into *Video link to download*, click Save, then
-  **Download Video**. Only download videos you have permission to use: your own, ones whose owner said yes, or ones
+- **Download**: paste a YouTube link, or a direct link to a video file, into *Video link* under *Download a video*, set
+  the options, and click **Download Video**. It downloads and optimizes in one step. Only download videos you have permission to use: your own, ones whose owner said yes, or ones
   under a license that allows it, such as Creative Commons. YouTube's terms don't allow other downloads.
   *Download at most (minutes)* starts at 60; set it to 0 for the entire video.
 
@@ -109,23 +109,21 @@ or longer at a random spot each time the channel starts, so a long video doesn't
 then plays to the end and carries on from the beginning, so the whole video still plays in order. Short loops
 (like the built-in ones) always start at the beginning.
 
-### Optimize Video
+### Download options
 
-Makes a smaller copy that is easy to play and loops smoothly. Choose a video and your options under *Optimize videos*,
-click Save, then **Optimize Video**. Downloads go through the same step unless you turn that off.
+Downloads are turned into a smaller file that is easy to play and loops smoothly, unless you turn off *Optimize after
+downloading*. Videos you add yourself are never changed.
 
 | Option | What it does |
 |---|---|
 | Format | **H.264** converts faster. **H.265** makes a file about a third smaller but takes about three times as long. |
 | File size | *Best quality*, *Balanced* or *Smallest file*. The result is never set to a higher bitrate than the original. |
 | Resolution | 1080p, 720p or the original size. Videos are never enlarged. |
-| Longest video to make | No limit unless you set one. Downloads use *Download at most (minutes)* instead. |
 | Skip at the start / end | Cuts off an intro or outro. |
 | Smooth loop | Fades the end into the beginning over two seconds. |
 | Keep the video's own sound | Turn off if the channel plays music. |
-| Replace the original | Off by default. When on, the original is deleted once the new file has been checked. |
 
-It runs in the background on half of the CPU, one video at a time. **Stop Video Job** cancels it. If YouTube downloads
+It runs in the background on half of the CPU, one video at a time. **Stop Download** cancels it. If YouTube downloads
 stop working, look for a YuleLog update: YouTube changes often, and the downloader has to keep up.
 
 ### Preparing your own video

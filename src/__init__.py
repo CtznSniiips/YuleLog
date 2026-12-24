@@ -136,12 +136,10 @@ class Plugin:
         if action == "test_sources":
             return self._test(settings)
         if action == "download_video":
-            return self._video_job(lambda v, *a: v.download(*a), settings, data_dir, context)
-        if action == "optimize_video":
-            return self._video_job(lambda v, *a: (False, v.optimize_library_video(*a)), settings, data_dir, context)
-        if action == "stop_video_job":
+            return self._download(settings, data_dir, context)
+        if action == "stop_download":
             running = _load("videos").request_stop(data_dir)
-            return {"status": "ok", "message": "Stopping the video job." if running else "No video job is running."}
+            return {"status": "ok", "message": "Stopping the download." if running else "Nothing is being downloaded."}
         if action == "restart_streams":
             return self._restart(settings)
         if action == "reload_lists":
@@ -301,17 +299,17 @@ class Plugin:
             return {"status": "ok", "message": "Nothing to test yet: no music servers or SiriusXM channels set up."}
         return {"status": "partial" if failed else "ok", "message": "\n".join(lines), "details": lines}
 
-    def _video_job(self, work, settings, data_dir, context):
+    def _download(self, settings, data_dir, context):
         """No plugin reload afterwards: it would cut off playing channels, maybe
         hours after the button was clicked."""
         videos = _load("videos")
         report = context.get("report_progress") or (lambda *a: None)
         try:
-            partial, message = work(videos, settings, data_dir, report)
+            partial, message = videos.download(settings, data_dir, report)
         except videos.Stopped:
             return {"status": "ok", "message": "Stopped; nothing was saved."}
         except Exception as exc:
-            logger.warning("YuleLog video job failed: %s", exc)
+            logger.warning("YuleLog video download failed: %s", exc)
             text = str(exc)
             return {"status": "error", "message": text[:1].upper() + text[1:]}
         logger.info("YuleLog: %s", message)

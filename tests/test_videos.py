@@ -1,4 +1,4 @@
-"""Downloads, YouTube links and Optimize Video."""
+"""Downloads and YouTube links, and optimizing them."""
 
 import json
 import os
@@ -63,12 +63,12 @@ def run(action, tmp, **settings):
 
 @pytest.mark.parametrize("codec, name", [("h264", "h264"), ("h265", "hevc")])
 def test_optimize_shrinks_and_loops(lib, codec, name):
-    (lib / "videos" / "Xmas").mkdir()
-    src = make(lib / "videos" / "Xmas" / "fire.mkv", size="1280x720", fps=60, extra=("-vf", "fade=in:d=8"))
-    result, seen = run("optimize_video", lib, opt_video="Xmas/fire.mkv", opt_codec=codec, opt_resolution="720")
+    src = make(lib / "fire.mkv", size="1280x720", fps=60, extra=("-vf", "fade=in:d=8"))
+    _srv, base = fakes.static({"/fire.mkv": src.read_bytes()})
+    result, seen = run("download_video", lib, video_download_url=f"{base}/fire.mkv", opt_codec=codec, opt_resolution="720")
     assert result["status"] == "ok" and "Reload Video List" in result["message"], result
-    out = lib / "videos" / "Xmas" / f"fire (720p {videos.LABELS[codec]}).mp4"
-    assert src.exists() and out.stat().st_size < src.stat().st_size
+    out = lib / "videos" / f"fire (720p {videos.LABELS[codec]}).mp4"
+    assert out.stat().st_size < src.stat().st_size
     streams = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-of", "json", str(out)],
                                         capture_output=True, text=True).stdout)["streams"]
     v, a = streams
@@ -91,7 +91,7 @@ def test_cuts_length_sound_and_no_loop(lib):
 def test_plan_sizes():
     opt = videos.options({})
     info = {"duration": 100, "fps": 30, "width": 3840, "height": 2160, "index": 0, "audio": True, "kbps": 20000}
-    assert opt["length"] == 0 and opt["codec"] == "h264"
+    assert opt["length"] == 3600 and opt["codec"] == "h264"
     p = videos.plan(info, opt)
     assert (p["width"], p["height"]) == (1920, 1080) and "4500k" in p["out"]
     assert "900k" in videos.plan(dict(info, kbps=900), opt)["out"]                  # never bigger than the original
@@ -101,26 +101,13 @@ def test_plan_sizes():
     assert videos.plan(info, dict(opt, height=0))["height"] == 2160
 
 
-def test_replace(lib):
-    src = make(lib / "videos" / "fire.mp4")
-    before = src.stat().st_size
-    result, _ = run("optimize_video", lib, opt_video="fire.mp4", opt_replace=True, opt_quality="small")
-    assert "Replaced" in result["message"] and src.stat().st_size < before and config.library_videos(str(lib)) == ["fire.mp4"]
-    make(lib / "videos" / "old.mkv")
-    result, _ = run("optimize_video", lib, opt_video="old.mkv", opt_replace=True)
-    assert config.library_videos(str(lib)) == ["fire.mp4", "old.mp4"], result
-    # a channel still set to the replaced file finds the new one
-    cfg = {"video": {"kind": "file", "path": str(lib / "videos" / "old.mkv")}}
-    assert config.replace_missing_video(cfg, "/code") is None and cfg["video"]["path"].endswith("old.mp4")
-
-
-def test_bad_input_keeps_the_original(lib):
-    bad = lib / "videos" / "notes.mp4"
-    bad.write_bytes(b"not a video")
-    result, _ = run("optimize_video", lib, opt_video="notes.mp4", opt_replace=True)
-    assert result["status"] == "error" and bad.read_bytes() == b"not a video"
-    for pick in ("_none", "../../etc/passwd", "gone.mp4"):
-        assert run("optimize_video", lib, opt_video=pick)[0]["status"] == "error"
+def test_download_that_is_not_a_video_is_kept_with_a_warning(lib):
+    (lib / "videos" / "mine.mp4").write_bytes(b"mine")
+    _srv, base = fakes.static({"/fire.mp4": b"not a video"})
+    result, _ = run("download_video", lib, video_download_url=f"{base}/fire.mp4")
+    assert result["status"] == "partial" and "optimizing it failed" in result["message"]
+    assert (lib / "videos" / "fire.mp4").read_bytes() == b"not a video"
+    assert (lib / "videos" / "mine.mp4").read_bytes() == b"mine"
 
 
 def test_direct_link(lib):
@@ -206,18 +193,21 @@ def test_youtube_refusals(youtube, lib):
         assert videos.is_youtube(url) is yes
 
 
-def test_stop_and_one_job_at_a_time(lib):
-    make(lib / "videos" / "fire.mp4", secs=60, size="1920x1080")
-    assert "No video job" in run("stop_video_job", lib)[0]["message"]
-    got = {}
-    ctx = {"settings": {"opt_video": "fire.mp4", "opt_codec": "h265"}, "data_dir": str(lib)}
-    t = threading.Thread(target=lambda: got.update(yulelog.Plugin().run("optimize_video", {}, ctx)))
+def test_stop_and_one_download_at_a_time(lib):
+    source = make(lib / "src.mp4", secs=60, size="1920x1080")
+    _srv, base = fakes.static({"/fire.mp4": source.read_bytes()})
+    assert "Nothing" in run("stop_download", lib)[0]["message"]
+    got, stage = {}, []
+    ctx = {"settings": {"video_download_url": f"{base}/fire.mp4", "opt_codec": "h265"}, "data_dir": str(lib),
+           "report_progress": lambda p, m=None: stage.append(m)}
+    t = threading.Thread(target=lambda: got.update(yulelog.Plugin().run("download_video", {}, ctx)))
     t.start()
-    time.sleep(3)
-    assert "another video" in yulelog.Plugin().run("optimize_video", {}, ctx)["message"].lower()
-    assert "Stopping" in yulelog.Plugin().run("stop_video_job", {}, ctx)["message"]
+    while not any("Optimizing" in m for m in stage):
+        time.sleep(0.1)
+    assert "another video" in yulelog.Plugin().run("download_video", {}, ctx)["message"].lower()
+    assert "Stopping" in yulelog.Plugin().run("stop_download", {}, ctx)["message"]
     t.join(15)
-    assert got["message"].startswith("Stopped") and sorted(os.listdir(lib / "videos")) == ["fire.mp4"]
+    assert got["message"].startswith("Stopped") and os.listdir(lib / "videos") == []
 
 
 def test_bundled_downloader_runs(tmp_path):
