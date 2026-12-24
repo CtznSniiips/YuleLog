@@ -80,7 +80,7 @@ jobs:
 
           YuleLog's tests pass, but they don't contact YouTube. Before releasing, download one YouTube video on a real server.
 
-          You don't have to release every update: it matters when YouTube downloads have stopped working, or before the holidays.
+          You don't have to release every update: it matters when YouTube downloads have stopped working, or before the holidays. Leave this open if you'd rather wait; newer versions will replace it here.
           EOF
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
