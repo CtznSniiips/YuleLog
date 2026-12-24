@@ -185,3 +185,10 @@ skip it; drafts and pre-releases always skip it.
 The pull request needs a repository secret named `REGISTRY_TOKEN`: a personal access token (classic) with the
 `public_repo` and `workflow` scopes, from an account listed in the registry's `plugin.json`. Without it, the release
 still works and the pull request is skipped.
+
+### Keeping yt-dlp current
+
+The **Update yt-dlp** workflow checks every Monday for a new release and opens a pull request with it; you can also run
+it by hand from the Actions tab. Try one YouTube download on a real server before releasing the update. It needs
+**Settings → Actions → General → Allow GitHub Actions to create and approve pull requests**. GitHub pauses the schedule
+after 60 days without activity in the repository, so check in mid-November that it's still on.
