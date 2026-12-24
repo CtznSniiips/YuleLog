@@ -1,0 +1,97 @@
+name: Update yt-dlp
+
+# Checks weekly for a new yt-dlp release and opens a pull request with it. Can also be run by hand.
+# Needs Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests".
+# GitHub pauses the schedule after 60 days without repository activity; turn it back on from the Actions tab.
+
+on:
+  schedule:
+    - cron: "23 15 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: update-yt-dlp
+
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash             # stops when any part of a pipe fails
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Check for a new release
+        id: check
+        run: |
+          tools/update_vendor.sh | tee -a "$GITHUB_STEP_SUMMARY"
+          if git diff --quiet -- src/vendor; then exit 0; fi
+          echo "ytdlp=$(python3 src/vendor/yt-dlp --version)" >> "$GITHUB_OUTPUT"
+
+      - name: Look for an open pull request
+        id: existing
+        if: steps.check.outputs.ytdlp
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: Update yt-dlp to ${{ steps.check.outputs.ytdlp }}
+        run: |
+          gh pr list --head update-yt-dlp --state open --json number,title > open.json
+          echo "number=$(jq -r '.[0].number // empty' open.json)" >> "$GITHUB_OUTPUT"
+          if [ "$(jq -r '.[0].title // empty' open.json)" = "$TITLE" ]; then
+            echo "A pull request for this version is already open." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "done=true" >> "$GITHUB_OUTPUT"
+          fi
+          rm open.json
+
+      - name: Install test dependencies
+        if: steps.check.outputs.ytdlp && !steps.existing.outputs.done
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg zip
+          python -m pip install --quiet pytest numpy pillow gevent aioslimproto
+
+      - name: Run tests
+        if: steps.check.outputs.ytdlp && !steps.existing.outputs.done
+        run: python -m pytest -q
+
+      - name: Open the pull request
+        if: steps.check.outputs.ytdlp && !steps.existing.outputs.done
+        env:
+          GH_TOKEN: ${{ github.token }}
+          YTDLP: ${{ steps.check.outputs.ytdlp }}
+          NUMBER: ${{ steps.existing.outputs.number }}
+        run: |
+          version=$(python3 .github/scripts/note_ytdlp_update.py "$YTDLP")
+          title="Update yt-dlp to $YTDLP"
+          cat > "$RUNNER_TEMP/body.md" <<EOF
+          Updates the bundled YouTube downloader to [yt-dlp $YTDLP](https://github.com/yt-dlp/yt-dlp/releases/tag/$YTDLP), checked against its published checksum, along with the current QuickJS-NG. This will be YuleLog $version.
+
+          YuleLog's tests pass, but they don't contact YouTube. Before releasing, download one YouTube video on a real server.
+
+          You don't have to release every update: it matters when YouTube downloads have stopped working, or before the holidays.
+          EOF
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -B update-yt-dlp
+          git add src/vendor src/plugin.json CHANGELOG.md NOTICE.md
+          git commit -q -m "$title"
+          gh auth setup-git
+          git push -q --force origin update-yt-dlp
+          if [ -n "$NUMBER" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" -f title="$title" -F body=@"$RUNNER_TEMP/body.md" --jq .html_url
+          elif ! gh pr create --base main --head update-yt-dlp --title "$title" --body-file "$RUNNER_TEMP/body.md"; then
+            echo "::error::Could not open the pull request. Turn on Settings > Actions > General > 'Allow GitHub Actions to create and approve pull requests', then run this again. The update is on the update-yt-dlp branch."
+            exit 1
+          fi | tee -a "$GITHUB_STEP_SUMMARY"
