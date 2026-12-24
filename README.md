@@ -101,9 +101,13 @@ Then click **Reload Video List** and choose the video in a channel's *Video* set
 remove the mount before uninstalling YuleLog with *Delete*.
 With Docker Compose: `- /mnt/user/Media/Yule Log:/data/plugins/_data/yulelog/videos/NAS:ro`.
 
-**Coming from 0.2.15 or earlier?** Channels that use *Video folder* or a typed file path keep working. To switch, move
-the videos into the library, click **Reload Video List**, choose them again in each channel, then clear *Old video
-folder*.
+**Coming from 0.2.15 or earlier?** Channels that use *Video folder* or a typed file path keep working. To switch to the
+library:
+
+1. Copy your videos into the library and click **Reload Video List**.
+2. Choose each video again in its channel's *Video* setting.
+3. In YuleLog's settings, delete the path in the *Old video folder* box and save. This only makes YuleLog stop looking
+   there; your files aren't touched.
 
 **Random start.** Each channel's *Start the video at a random point* (on by default) begins video files a minute
 or longer at a random spot each time the channel starts, so a long video doesn't always open the same way. It
@@ -117,14 +121,15 @@ downloading*. Videos you add yourself are never changed.
 
 | Option | What it does |
 |---|---|
+| Convert with | **CPU** takes longer but makes a smaller file at the same quality. **Hardware** is faster but the file is larger. It uses the *Video encoder* chosen for your channels, or another one that works, and falls back to the CPU. |
 | Format | **H.264** converts faster. **H.265** makes a file about a third smaller but takes about three times as long. |
-| File size | *Best quality*, *Balanced* or *Smallest file*. The result is never set to a higher bitrate than the original. |
+| File size | *Best quality*, *Balanced* or *Smallest file*. On the CPU, the result is never set to a higher bitrate than the original. |
 | Resolution | 1080p, 720p or the original size. Videos are never enlarged. |
 | Skip at the start / end | Cuts off an intro or outro. |
 | Smooth loop | Fades the end into the beginning over two seconds. |
 | Keep the video's own sound | Turn off if the channel plays music. |
 
-It runs in the background on half of the CPU, one video at a time. **Stop Download** cancels it. If YouTube downloads
+It runs in the background on half of the CPU (less with a hardware encoder), one video at a time. **Stop Download** cancels it. If YouTube downloads
 stop working, look for a YuleLog update: YouTube changes often, and the downloader has to keep up.
 
 ### Preparing your own video

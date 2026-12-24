@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.21 - 2026-12-24
+
+- Downloads can be optimized with a hardware encoder (NVIDIA NVENC, Intel Quick Sync or VAAPI): choose *Convert with*
+  under *Download a video*. The CPU stays the default: it takes longer but makes a smaller file.
+- Clearer instructions for moving from the old video folder to the video library.
+
 ## 0.2.20 - 2026-12-24
 
 Includes everything since 0.2.15; 0.2.16 to 0.2.19 were test versions.

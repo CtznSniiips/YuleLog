@@ -40,6 +40,11 @@ QUALITY = {
 }
 LABELS = {"h264": "H.264", "h265": "H.265"}
 
+# Hardware encoders, in the order they are tried, and the ways to ask each for a
+# file: some chips lack one or the other.
+HARDWARE = {"nvenc": ("quality", "bitrate"), "qsv": ("bitrate", "quality"), "vaapi": ("bitrate", "quality")}
+HARDWARE_LABELS = {"nvenc": "NVIDIA NVENC", "qsv": "Intel Quick Sync", "vaapi": "VAAPI"}
+
 
 class Stopped(Exception):
     pass
@@ -76,6 +81,9 @@ def options(settings):
         "sound": _config._bool(g("opt_sound"), True),
         "loop": _config._bool(g("opt_loop"), True),
         "fps": _config._int(g("output_fps"), 30) or 30,
+        "hardware": g("opt_encoder") == "hardware",
+        "channel_encoder": str(g("video_encoder")).rpartition("_")[2],
+        "vaapi_device": str(g("vaapi_device") or "/dev/dri/renderD128"),
     }
 
 
@@ -247,8 +255,53 @@ def probe(path):
 
 
 # ------------------------------------------------------------------ optimize
-def plan(info, opt):
-    """Work out the cut, the size and the FFmpeg arguments (without file names)."""
+def hardware_args(kind, mode, codec, crf, limit, gop):
+    """FFmpeg arguments for a hardware encoder."""
+    out = ["-c:v", f"{'hevc' if codec == 'h265' else 'h264'}_{kind}", "-g", gop]
+    cap = ["-maxrate", f"{limit}k", "-bufsize", f"{limit * 2}k"]
+    level = str(crf + 2)                                # their scale runs a little richer than x264's
+    if kind == "nvenc":
+        out += ["-preset", "p5", "-rc", "vbr"] + (["-cq", level, "-b:v", "0"] if mode == "quality" else
+                                                  ["-b:v", f"{limit * 7 // 10}k"]) + cap
+    elif mode == "bitrate":
+        out += (["-rc_mode", "VBR"] if kind == "vaapi" else []) + ["-b:v", f"{limit * 7 // 10}k"] + cap
+    else:
+        out += ["-rc_mode", "CQP", "-qp", level] if kind == "vaapi" else ["-global_quality", level]
+    return out + (["-tag:v", "hvc1"] if codec == "h265" else [])
+
+
+def _upload(kind):
+    """What the picture has to go through before a hardware encoder takes it."""
+    return "format=nv12,hwupload" if kind == "vaapi" else "format=nv12"
+
+
+def find_hardware(opt, p):
+    """The first (encoder, mode) that really works here, or None. The one chosen
+    for the channels is tried first."""
+    first = opt["channel_encoder"]
+    for kind in sorted(HARDWARE, key=lambda k: k != first):
+        for mode in HARDWARE[kind]:
+            cmd = [_bin("ffmpeg"), "-hide_banner", "-nostdin", "-v", "error", *_device(kind, opt),
+                   "-f", "lavfi", "-i", f"testsrc2=s={p['width']}x{p['height']}:r=30", "-frames:v", "15", "-vf", _upload(kind),
+                   *hardware_args(kind, mode, opt["codec"], p["crf"], p["limit"], p["gop"]), "-f", "null", "-"]
+            try:
+                res = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=30)
+                if res.returncode == 0:
+                    return kind, mode
+                why = (res.stderr.strip().splitlines() or ["no reason given"])[0]
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                why = str(exc)
+            logger.info("YuleLog can't convert with %s (%s): %s", HARDWARE_LABELS[kind], mode, why[:200])
+    return None
+
+
+def _device(kind, opt):
+    return ["-vaapi_device", opt["vaapi_device"]] if kind == "vaapi" else []
+
+
+def plan(info, opt, hardware=None):
+    """Work out the cut, the size and the FFmpeg arguments (without file names).
+    ``hardware`` is an (encoder, mode) from find_hardware, or None for the CPU."""
     start = opt["skip_start"]
     length = info["duration"] - start - opt["skip_end"]
     if length < 2:
@@ -289,26 +342,47 @@ def plan(info, opt):
         if with_audio:
             graph += [f"[{a}]aresample=48000:async=1:first_pts=0,aformat=channel_layouts=stereo[a]"]
     gop = str(max(1, round(fps * 4)))                   # random start lands on a keyframe
-    out = ["-map", "[v]", "-pix_fmt", "yuv420p"] + (["-map", "[a]", "-c:a", "aac", "-b:a", "160k"] if with_audio else ["-an"])
-    if opt["codec"] == "h265":
-        out += ["-c:v", "libx265", "-preset", "veryfast", "-tag:v", "hvc1", "-x265-params",
+    out = ["-map", "[v]"] + (["-map", "[a]", "-c:a", "aac", "-b:a", "160k"] if with_audio else ["-an"])
+    before = []
+    if hardware:
+        before = _device(hardware[0], opt)
+        graph.append(f"[v]{_upload(hardware[0])}[hw]")
+        out[1] = "[hw]"
+        out += hardware_args(*hardware, opt["codec"], crf, limit, gop)
+    elif opt["codec"] == "h265":
+        out += ["-pix_fmt", "yuv420p", "-crf", str(crf), "-c:v", "libx265", "-preset", "veryfast", "-tag:v", "hvc1", "-x265-params",
                 f"log-level=error:pools={threads}:keyint={gop}:vbv-maxrate={limit}:vbv-bufsize={limit * 2}"]
     else:
-        out += ["-c:v", "libx264", "-preset", "medium", "-threads", str(threads), "-g", gop,
+        out += ["-pix_fmt", "yuv420p", "-crf", str(crf), "-c:v", "libx264", "-preset", "medium", "-threads", str(threads), "-g", gop,
                 "-maxrate", f"{limit}k", "-bufsize", f"{limit * 2}k"]
-    out += ["-crf", str(crf), "-map_metadata", "-1", "-movflags", "+faststart", "-f", "mp4"]
-    return {"inputs": inputs, "graph": ";".join(graph), "out": out, "length": out_length, "width": width,
+    out += ["-map_metadata", "-1", "-movflags", "+faststart", "-f", "mp4"]
+    return {"crf": crf, "limit": limit, "gop": gop, "before": before, "inputs": inputs, "graph": ";".join(graph), "out": out, "length": out_length, "width": width,
             "height": height, "max_bytes": int((limit + 160) * 1000 / 8 * out_length), "threads": threads}
 
 
 def optimize(source, folder, stem, opt, data_dir, progress):
     """Convert ``source`` into ``folder``. Returns (file name, summary)."""
+    if not opt["hardware"]:
+        return _convert(source, folder, stem, opt, data_dir, progress, None, "")
+    progress(0.0, "Optimizing: checking the hardware encoder")
+    hardware = find_hardware(opt, plan(probe(source), opt))
+    if hardware:
+        try:
+            return _convert(source, folder, stem, opt, data_dir, progress, hardware,
+                            f", converted with {HARDWARE_LABELS[hardware[0]]}")
+        except RuntimeError as exc:
+            logger.warning("YuleLog hardware conversion failed, using the CPU: %s", exc)
+    return _convert(source, folder, stem, opt, data_dir, progress, None,
+                    ", converted on the CPU because no hardware encoder worked; the Dispatcharr log says why")
+
+
+def _convert(source, folder, stem, opt, data_dir, progress, hardware, how):
     info = probe(source)
-    p = plan(info, opt)
+    p = plan(info, opt, hardware)
     _need_space(folder, min(p["max_bytes"], info["size"]))
     name = free_name(folder, f"{stem} ({min(p['width'], p['height'])}p {LABELS[opt['codec']]})", ".mp4")
     part = os.path.join(folder, f".{name}.part")
-    cmd = [_bin("ffmpeg"), "-hide_banner", "-nostdin", "-v", "error", "-progress", "pipe:1", "-y"]
+    cmd = [_bin("ffmpeg"), "-hide_banner", "-nostdin", "-v", "error", "-progress", "pipe:1", "-y", *p["before"]]
     for cut in p["inputs"]:
         cmd += [*cut, "-threads", str(p["threads"]), "-i", source]
     cmd += ["-filter_complex_threads", str(p["threads"]), "-filter_complex", p["graph"], *p["out"], part]
@@ -336,7 +410,7 @@ def optimize(source, folder, stem, opt, data_dir, progress):
         except OSError:
             pass
     return name, (f"{_clock(made['duration'])}, {made['width']}x{made['height']} {LABELS[opt['codec']]}, "
-                  f"{_size(made['size'])} (was {_clock(info['duration'])}, {_size(info['size'])})")
+                  f"{_size(made['size'])} (was {_clock(info['duration'])}, {_size(info['size'])}){how}")
 
 
 # ------------------------------------------------------------------ downloads
