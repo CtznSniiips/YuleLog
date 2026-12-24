@@ -388,7 +388,7 @@ def _youtube_error(exc):
     return text
 
 
-def fetch_youtube(url, work, opt, trim, data_dir, progress):
+def fetch_youtube(url, work, opt, data_dir, progress):
     """Download one YouTube video. Returns (path, title, options left to apply, note)."""
     found = {}
 
@@ -400,10 +400,14 @@ def fetch_youtube(url, work, opt, trim, data_dir, progress):
                 return False
             return True
         return False
+    height = opt["height"] or 2160
+    # SDR only: YuleLog's channels are SDR and HDR would look washed out
+    pick = ["-f", f"bv*[height<={height}][dynamic_range=SDR]+ba/b[height<={height}]/bv*[height<={height}]+ba/bv*+ba/b",
+            "-S", f"res:{height},fps:30"]
     progress(0.0, "Looking up the video")
     try:
-        _run(_yt_dlp("--skip-download", "--print",
-                     "%(.{id,title,duration,live_status,uploader,license})j", "--", url), data_dir, on_info, "YouTube lookup")
+        _run(_yt_dlp(*pick, "--skip-download", "--print",
+                     "%(.{id,title,duration,live_status,uploader,license,filesize_approx})j", "--", url), data_dir, on_info, "YouTube lookup")
     except RuntimeError as exc:
         raise RuntimeError(_youtube_error(exc)) from None
     if found.get("live_status") in ("is_live", "is_upcoming", "post_live"):
@@ -411,10 +415,7 @@ def fetch_youtube(url, work, opt, trim, data_dir, progress):
     if not found.get("id"):
         raise RuntimeError("YouTube gave no details for that link; use the link of a single video")
     duration = float(found.get("duration") or 0)
-    height = opt["height"] or 2160
-    # SDR only: YuleLog's channels are SDR and HDR would look washed out
-    pick = (f"bv*[height<={height}][dynamic_range=SDR]+ba/b[height<={height}]/bv*[height<={height}]+ba/bv*+ba/b")
-    base = ["-f", pick, "-S", f"res:{height},fps:30", "--merge-output-format", "mkv", "--newline", "--retries", "5",
+    base = [*pick, "--merge-output-format", "mkv", "--newline", "--retries", "5",
             "-o", os.path.join(work, "download.%(ext)s"), "--progress-template", "download:YLP %(progress._percent_str)s"]
 
     def on_line(line):
@@ -424,7 +425,7 @@ def fetch_youtube(url, work, opt, trim, data_dir, progress):
         return line.startswith("YLP")
 
     end = opt["skip_start"] + opt["length"] + 5
-    part = bool(trim and opt["length"] and duration > 1.5 * end)
+    part = bool(opt["length"] and duration > 1.5 * end)
     tries = [["--download-sections", f"*{opt['skip_start']}-{end}"]] if part else []
     if not part or duration <= FULL_DOWNLOAD_MAX:
         tries.append([])
@@ -432,13 +433,16 @@ def fetch_youtube(url, work, opt, trim, data_dir, progress):
         try:
             if extra:
                 progress(0.0, f"Downloading the first {_clock(end)} of {_clock(duration)}")
+            else:                                       # the streams and the merged file exist side by side
+                _need_space(work, 2 * float(found.get("filesize_approx") or 0))
             _run(_yt_dlp(*base, *extra, "--", url), data_dir, on_line, "YouTube download")
             break
         except RuntimeError as exc:
             for f in os.listdir(work):
                 os.remove(os.path.join(work, f))
             if n + 1 == len(tries):
-                hint = (" The video is over 3 hours, so YuleLog only tries to get the part you asked for." if part and
+                hint = (" The video is over 3 hours, so YuleLog only tried the part you asked for. Set the download limit "
+                        "to 0 to get all of it." if part and
                         duration > FULL_DOWNLOAD_MAX else "")
                 raise RuntimeError(_youtube_error(exc) + hint) from None
     files = [os.path.join(work, f) for f in os.listdir(work) if f.startswith("download.") and not f.endswith(".part")]
@@ -478,6 +482,23 @@ def fetch_file(url, work, data_dir, progress):
     return path, os.path.splitext(name)[0]
 
 
+def shorten(path, limit, data_dir):
+    """Cut a file to ``limit`` seconds without re-encoding. Returns the file to use."""
+    try:
+        if not limit or probe(path)["duration"] <= limit + 10:
+            return path
+        out = os.path.join(os.path.dirname(path), "short" + os.path.splitext(path)[1])
+        _run([_bin("ffmpeg"), "-hide_banner", "-nostdin", "-v", "error", "-y", "-i", path, "-t", str(limit),
+              "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy", out], data_dir, lambda line: False, "shortening")
+        probe(out)
+        return out
+    except Stopped:
+        raise
+    except Exception as exc:  # noqa: BLE001 - the whole file is still good
+        logger.warning("YuleLog kept the whole video, because it could not be shortened: %s", exc)
+        return path
+
+
 def download(settings, data_dir, report):
     url = str(settings.get("video_download_url") or "").strip()
     parts = urllib.parse.urlsplit(url)
@@ -485,13 +506,16 @@ def download(settings, data_dir, report):
         raise ValueError("enter a YouTube link or an http(s) link to a video file first, then click Save")
     library = _config.video_dir(data_dir)
     os.makedirs(library, exist_ok=True)
-    opt, convert = options(settings), _config._bool(_config.gget(settings, "opt_after_download"), True)
+    convert = _config._bool(_config.gget(settings, "opt_after_download"), True)
+    opt = dict(options(settings), length=max(0, _config._int(_config.gget(settings, "download_minutes"), 60)) * 60)
+    if not convert:                                     # trimming is part of optimizing
+        opt.update(skip_start=0, skip_end=0)
     share = 0.4 if convert else 1.0                     # how much of the progress bar is the download
     fetching = lambda done, text: report(int(done * share * 100), text)  # noqa: E731
     with job(data_dir) as work:
         note = ""
         if is_youtube(url):
-            path, stem, opt, note = fetch_youtube(url, work, opt, convert, data_dir, fetching)
+            path, stem, opt, note = fetch_youtube(url, work, opt, data_dir, fetching)
         else:
             path, stem = fetch_file(url, work, data_dir, fetching)
         problem = None
@@ -504,6 +528,7 @@ def download(settings, data_dir, report):
             except Exception as exc:  # noqa: BLE001 - keep the download, it may be fine as it is
                 problem = str(exc)
         if not convert or problem:
+            path = shorten(path, opt["length"], data_dir)
             name = free_name(library, stem, os.path.splitext(path)[1])
             summary = _size(os.path.getsize(path))
             os.replace(path, os.path.join(library, name))

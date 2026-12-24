@@ -88,6 +88,7 @@ in one place, the **video library**:
 - **Download**: paste a YouTube link, or a direct link to a video file, into *Video link to download*, click Save, then
   **Download Video**. Only download videos you have permission to use: your own, ones whose owner said yes, or ones
   under a license that allows it, such as Creative Commons. YouTube's terms don't allow other downloads.
+  *Download at most (minutes)* starts at 60; set it to 0 for the entire video.
 
 Then click **Reload Video List** and choose the video in a channel's *Video* setting, where it's listed by name, such as
 `Christmas/Stone hearth.mp4`. Reloading restarts any YuleLog channel that is playing.
@@ -118,7 +119,7 @@ click Save, then **Optimize Video**. Downloads go through the same step unless y
 | Format | **H.264** converts faster. **H.265** makes a file about a third smaller but takes about three times as long. |
 | File size | *Best quality*, *Balanced* or *Smallest file*. The result is never set to a higher bitrate than the original. |
 | Resolution | 1080p, 720p or the original size. Videos are never enlarged. |
-| Longest video to make | One hour unless you change it. Channels loop, so a 10-hour video rarely needs to be kept whole. |
+| Longest video to make | No limit unless you set one. Downloads use *Download at most (minutes)* instead. |
 | Skip at the start / end | Cuts off an intro or outro. |
 | Smooth loop | Fades the end into the beginning over two seconds. |
 | Keep the video's own sound | Turn off if the channel plays music. |

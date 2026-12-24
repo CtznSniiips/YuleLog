@@ -91,7 +91,7 @@ def test_cuts_length_sound_and_no_loop(lib):
 def test_plan_sizes():
     opt = videos.options({})
     info = {"duration": 100, "fps": 30, "width": 3840, "height": 2160, "index": 0, "audio": True, "kbps": 20000}
-    assert opt["length"] == 3600 and opt["codec"] == "h264"
+    assert opt["length"] == 0 and opt["codec"] == "h264"
     p = videos.plan(info, opt)
     assert (p["width"], p["height"]) == (1920, 1080) and "4500k" in p["out"]
     assert "900k" in videos.plan(dict(info, kbps=900), opt)["out"]                  # never bigger than the original
@@ -172,8 +172,28 @@ def test_long_youtube_video_fetches_only_the_part(youtube):
     assert result["status"] == "error" and len(calls) == 2 and "over 3 hours" in result["message"]
     result, calls, _ = youtube(info=dict(long, duration=9000), no_sections=True)
     assert result["status"] == "ok" and len(calls) == 3                             # fetched whole instead
-    result, calls, _ = youtube(info=long, settings={"opt_after_download": False})
-    assert "--download-sections" not in calls[1]
+    result, calls, _ = youtube(info=long, settings={"opt_after_download": False, "download_minutes": "25", "opt_skip_start": 9})
+    assert calls[1][calls[1].index("--download-sections") + 1] == "*0-1505" and result["status"] == "ok"
+
+
+def test_entire_youtube_video(youtube):
+    long = {"id": "abc", "title": "Fire", "duration": 36000, "filesize_approx": 1000}
+    for value in (0, "0"):
+        result, calls, _ = youtube(info=long, settings={"download_minutes": value})
+        assert result["status"] == "ok" and len(calls) == 2 and "--download-sections" not in calls[1], result
+    result, calls, _ = youtube(info=dict(long, filesize_approx=1e15), settings={"download_minutes": 0})
+    assert "ot enough free disk space" in result["message"] and len(calls) == 1
+
+
+@pytest.mark.parametrize("convert", [True, False])
+def test_download_limit_on_a_direct_link(lib, convert):
+    source = make(lib / "src.mp4", secs=90, size="160x90", extra=("-g", "30"))
+    _srv, base = fakes.static({"/fire.mp4": source.read_bytes()})
+    for minutes, secs in ((1, 60), (0, 88 if convert else 90)):
+        result, _ = run("download_video", lib, video_download_url=f"{base}/fire.mp4", opt_after_download=convert,
+                        download_minutes=minutes)
+        name = result["message"].split("'")[1]
+        assert videos.probe(str(lib / "videos" / name))["duration"] == pytest.approx(secs, abs=0.3), result
 
 
 def test_youtube_refusals(youtube, lib):

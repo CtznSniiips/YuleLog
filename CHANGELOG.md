@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.18 - 2026-12-24
+
+- New **Download at most (minutes)** setting next to the download link: any length, or 0 for the entire video. It
+  also applies when downloads aren't optimized. The separate length limit under *Optimize videos* is now only for
+  *Optimize Video*, and starts at no limit.
+- YouTube downloads check for enough free disk space first.
+
 ## 0.2.17 - 2026-12-24
 
 - **YouTube links**: paste one into *Video link to download* and click *Download Video*. Only download videos you have

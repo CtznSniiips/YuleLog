@@ -217,6 +217,10 @@ def _global_fields(settings, data_dir, cat):
          "section": "sec_videos", "default": "", "placeholder": "https://www.youtube.com/watch?v=...",
          "help_text": "A YouTube video, or a direct link to a video file. Click Save, then 'Download Video'. Only "
                       "download videos you have permission to use, such as your own or Creative Commons ones."},
+        {"id": "download_minutes", "label": "Download at most (minutes)", "type": "number", "section": "sec_videos",
+         "default": G["download_minutes"], "min": 0,
+         "help_text": "0 downloads the entire video. Channels loop, so an hour of a 10-hour video is usually plenty; "
+                      "a whole one can take 10 GB or more and hours to optimize."},
 
         {"id": "sec_optimize", "label": "Optimize videos", "type": "section", "collapsed": True},
         {"id": "opt_info", "label": "About", "type": "info", "section": "sec_optimize",
@@ -242,7 +246,7 @@ def _global_fields(settings, data_dir, cat):
         {"id": "opt_length", "label": "Longest video to make", "type": "select", "section": "sec_optimize",
          "default": G["opt_length"], "options": _opts(("10", "10 minutes"), ("30", "30 minutes"), ("60", "1 hour"),
                                                       ("120", "2 hours"), ("0", "No limit")),
-         "help_text": "Channels loop the video, so a 10-hour one rarely needs to be kept whole."},
+         "help_text": "For 'Optimize Video'. Downloads have their own limit, under 'Fireplace videos'."},
         {"id": "opt_skip_start", "label": "Skip at the start (seconds)", "type": "number", "section": "sec_optimize",
          "default": 0, "help_text": "Cuts off an intro."},
         {"id": "opt_skip_end", "label": "Skip at the end (seconds)", "type": "number", "section": "sec_optimize",
