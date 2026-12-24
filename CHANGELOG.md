@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.2.19 - 2026-12-24
+## 0.2.20 - 2026-12-24
 
-Includes everything since 0.2.15; 0.2.16 to 0.2.18 were test versions.
+Includes everything since 0.2.15; 0.2.16 to 0.2.19 were test versions.
 
 - **One place for local videos**: `/data/plugins/_data/yulelog/videos/`. Folders inside it are allowed, and every video
   is listed by name in each channel's Video setting. Uploads and downloads already went there.
@@ -12,7 +12,8 @@ Includes everything since 0.2.15; 0.2.16 to 0.2.18 were test versions.
   permission to use.
 - **Downloads are optimized in the same step** into a smaller file that loops smoothly, with a choice of time limit (or
   the entire video), H.264 or H.265, file size, resolution, trimming and sound. Videos you add yourself are never
-  changed. *Stop Download* cancels.
+  changed. Progress shows under *Tasks* on the plugin's page,
+  and *Stop Download* cancels.
 - Finished downloads no longer reload the plugin, which cut off playing channels; click *Reload Video List* when it
   suits you.
 - If a channel's video file has been moved or deleted, the built-in fireplace plays instead, and the log names the

@@ -12,7 +12,7 @@ import yulelog
 from yulelog import config, videos
 
 FAKE_YT_DLP = '''
-import json, os, shutil, sys
+import json, os, shutil, sys, time
 here, args = os.path.dirname(os.path.abspath(__file__)), sys.argv[1:]
 with open(os.path.join(here, "calls"), "a") as fh:
     fh.write(json.dumps(args) + "\\n")
@@ -22,7 +22,11 @@ if say.get("error") or (say.get("no_sections") and "--download-sections" in args
 if "--skip-download" in args:
     print(json.dumps(say["info"]))
 else:
-    print("YLP   50.0%")
+    out = args[args.index("-o") + 1].replace("%(ext)s", "f1.mp4.part")
+    with open(out, "wb") as fh:
+        fh.write(b"x" * 5_000_000)
+    time.sleep(1.5)
+    os.remove(out)
     shutil.copy(os.path.join(here, "source.mkv"), args[args.index("-o") + 1].replace("%(ext)s", "mkv"))
 '''
 
@@ -129,10 +133,10 @@ def youtube(lib, monkeypatch):
     make(vendor / "source.mkv")
     monkeypatch.setattr(videos, "VENDOR", str(vendor))
 
-    def go(url="https://youtu.be/abc", settings=None, **say):
+    def go(url="https://youtu.be/L_LUpnjgPso?list=RDabc&si=x", settings=None, **say):
         (vendor / "calls").write_text("")
         say.setdefault("info", {"id": "abc", "title": "Cozy: Fire / 10 \"hours\"", "duration": 8, "live_status": "not_live",
-                                "uploader": "Steve", "license": "Creative Commons Attribution"})
+                                "uploader": "Steve", "filesize_approx": 1e7, "license": "Creative Commons Attribution"})
         (vendor / "say.json").write_text(json.dumps(say))
         result, seen = run("download_video", lib, video_download_url=url, **(settings or {}))
         return result, [json.loads(x) for x in (vendor / "calls").read_text().splitlines()], seen
@@ -145,9 +149,9 @@ def test_youtube(youtube, lib):
     assert config.library_videos(str(lib)) == ["Cozy Fire 10 hours (180p H.264).mp4"]
     assert "By Steve, license: Creative Commons" in result["message"]
     for args in calls:
-        assert args[-2:] == ["--", "https://youtu.be/abc"] and "--no-playlist" in args
+        assert args[-2:] == ["--", "https://www.youtube.com/watch?v=L_LUpnjgPso"] and "--no-playlist" in args
         assert args[args.index("--use-extractors") + 1] == "youtube" and "--ignore-config" in args
-    assert "--download-sections" not in calls[1] and any("Downloading: 50%" in (m or "") for _, m in seen)
+    assert "--download-sections" not in calls[1] and any(p == 20 and m == "Downloading: 5 MB of about 10 MB" for p, m in seen), seen
 
 
 def test_long_youtube_video_fetches_only_the_part(youtube):
@@ -208,6 +212,32 @@ def test_stop_and_one_download_at_a_time(lib):
     assert "Stopping" in yulelog.Plugin().run("stop_download", {}, ctx)["message"]
     t.join(15)
     assert got["message"].startswith("Stopped") and os.listdir(lib / "videos") == []
+
+
+def test_every_kind_of_youtube_link(youtube):
+    vid = "L_LUpnjgPso"
+    plain = f"https://www.youtube.com/watch?v={vid}"
+    for url in (plain, f"{plain}&list=PLx123456&index=2", f"{plain}&list=RD{vid}&start_radio=1", f"{plain}&t=30s",
+                f"https://youtu.be/{vid}?si=abc", f"https://youtu.be/{vid}?list=PLx", f"https://www.youtube.com/shorts/{vid}",
+                f"https://www.youtube.com/live/{vid}?si=x", f"https://www.youtube.com/embed/{vid}",
+                f"https://m.youtube.com/watch?app=desktop&v={vid}", f"https://music.youtube.com/watch?v={vid}&list=x"):
+        assert videos.youtube_video(url) == plain, url
+    for url in ("https://www.youtube.com/@somebody", "https://www.youtube.com/playlist?list=PLx123", "https://youtu.be/",
+                "https://www.youtube.com/", "https://www.youtube.com/watch?v=--exec"):
+        assert videos.youtube_video(url) is None, url
+    result, calls, _ = youtube(url=f"  youtube.com/watch?v={vid}&list=PLx ")
+    assert result["status"] == "ok" and calls[0][-1] == plain
+    result, calls, _ = youtube(url="https://www.youtube.com/@somebody")
+    assert "single video" in result["message"] and calls == []
+
+
+def test_bundled_downloader_accepts_the_plain_link():
+    code = ("import sys; sys.path.insert(0, sys.argv[1]); import yt_dlp; "
+            "y = yt_dlp.YoutubeDL({'allowed_extractors': ['youtube'], 'quiet': True}); "
+            "print([k for k, ie in y._ies.items() if ie.suitable(sys.argv[2])])")
+    res = subprocess.run([videos._python(), "-c", code, os.path.join(videos.VENDOR, "yt-dlp"),
+                          videos.youtube_video("https://youtu.be/L_LUpnjgPso?list=PLx")], capture_output=True, text=True)
+    assert "Youtube" in res.stdout, res.stderr
 
 
 def test_bundled_downloader_runs(tmp_path):

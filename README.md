@@ -86,7 +86,8 @@ in one place, the **video library**:
   `http://<dispatcharr-host>:9394/`, sign in with a Dispatcharr admin account, and drag videos in. If Dispatcharr
   runs in Docker with port mappings (not host networking), publish port 9394 as well.
 - **Download**: paste a YouTube link, or a direct link to a video file, into *Video link* under *Download a video*, set
-  the options, and click **Download Video**. It downloads and optimizes in one step. Only download videos you have permission to use: your own, ones whose owner said yes, or ones
+  the options, and click **Download Video**. It downloads and optimizes in one step. Dispatcharr shows a progress bar under **Tasks**
+  on the plugin's page, and **View history** there shows the amount downloaded and the time left. Only download videos you have permission to use: your own, ones whose owner said yes, or ones
   under a license that allows it, such as Creative Commons. YouTube's terms don't allow other downloads.
   *Download at most (minutes)* starts at 60; set it to 0 for the entire video.
 

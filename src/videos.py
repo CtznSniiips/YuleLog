@@ -50,6 +50,20 @@ def is_youtube(url):
     return parts.scheme in ("http", "https") and (parts.hostname or "").lower() in YOUTUBE_HOSTS
 
 
+def youtube_video(url):
+    """The plain link of the one video a YouTube link points at, or None. Links
+    copied from a playlist or mix carry a list too, which yt-dlp treats as a playlist."""
+    parts = urllib.parse.urlsplit(url)
+    path = [p for p in parts.path.split("/") if p]
+    found = (urllib.parse.parse_qs(parts.query).get("v") or [""])[0]
+    if not found and path:
+        if parts.hostname.lower() == "youtu.be":
+            found = path[0]
+        elif len(path) > 1 and path[0] in ("shorts", "live", "embed", "v"):
+            found = path[1]
+    return f"https://www.youtube.com/watch?v={found}" if re.fullmatch(r"[\w-]{11}", found, re.ASCII) else None
+
+
 def options(settings):
     g = lambda key: _config.gget(settings, key)  # noqa: E731
     return {
@@ -109,7 +123,7 @@ def request_stop(data_dir):
         return True
 
 
-def _run(cmd, data_dir, on_line, what):
+def _run(cmd, data_dir, on_line, what, on_tick=None):
     """Run a program, hand its output to on_line, and stop it when asked to."""
     env = {k: v for k, v in os.environ.items() if k != "DJANGO_SETTINGS_MODULE"}
     nice = shutil.which("nice")
@@ -124,6 +138,11 @@ def _run(cmd, data_dir, on_line, what):
                 state["stopped"] = True
                 _kill(proc)
                 return
+            if on_tick:
+                try:
+                    on_tick()
+                except Exception as exc:  # noqa: BLE001 - keep watching for a stop
+                    logger.debug("progress update failed: %s", exc)
             time.sleep(1)
     watcher = threading.Thread(target=watch, daemon=True)
     watcher.start()
@@ -365,6 +384,9 @@ def _youtube_error(exc):
 
 def fetch_youtube(url, work, opt, data_dir, progress):
     """Download one YouTube video. Returns (path, title, options left to apply, note)."""
+    url = youtube_video(url)
+    if not url:
+        raise ValueError("that YouTube link isn't for a single video; open the video and copy its link")
     found = {}
 
     def on_info(line):
@@ -393,11 +415,25 @@ def fetch_youtube(url, work, opt, data_dir, progress):
     base = [*pick, "--merge-output-format", "mkv", "--newline", "--retries", "5",
             "-o", os.path.join(work, "download.%(ext)s"), "--progress-template", "download:YLP %(progress._percent_str)s"]
 
+    # Progress goes by the size on disk: yt-dlp reports none while fetching part of
+    # a video, and starts again from 0% for the sound.
+    seen = {"most": 0}
+    expect = 0.0
+
     def on_line(line):
-        m = re.match(r"YLP\s+([\d.]+)%", line)
-        if m:
-            progress(min(0.99, float(m.group(1)) / 100), f"Downloading: {int(float(m.group(1)))}%")
         return line.startswith("YLP")
+
+    def on_tick():
+        got = 0
+        for f in os.listdir(work):
+            try:
+                got += os.path.getsize(os.path.join(work, f))
+            except OSError:
+                pass
+        seen["most"] = max(seen["most"], got)           # merging removes the separate streams
+        if seen["most"]:
+            done = min(0.99, seen["most"] / expect) if expect else 0.0
+            progress(done, f"Downloading: {_size(seen['most'])}" + (f" of about {_size(expect)}" if expect else ""))
 
     end = opt["skip_start"] + opt["length"] + 5
     part = bool(opt["length"] and duration > 1.5 * end)
@@ -405,14 +441,17 @@ def fetch_youtube(url, work, opt, data_dir, progress):
     if not part or duration <= FULL_DOWNLOAD_MAX:
         tries.append([])
     for n, extra in enumerate(tries):
+        whole = float(found.get("filesize_approx") or 0)
+        expect = whole * (end - opt["skip_start"]) / duration if extra else whole
         try:
             if extra:
                 progress(0.0, f"Downloading the first {_clock(end)} of {_clock(duration)}")
             else:                                       # the streams and the merged file exist side by side
-                _need_space(work, 2 * float(found.get("filesize_approx") or 0))
-            _run(_yt_dlp(*base, *extra, "--", url), data_dir, on_line, "YouTube download")
+                _need_space(work, 2 * whole)
+            _run(_yt_dlp(*base, *extra, "--", url), data_dir, on_line, "YouTube download", on_tick)
             break
         except RuntimeError as exc:
+            seen["most"] = 0
             for f in os.listdir(work):
                 os.remove(os.path.join(work, f))
             if n + 1 == len(tries):
@@ -476,6 +515,8 @@ def shorten(path, limit, data_dir):
 
 def download(settings, data_dir, report):
     url = str(settings.get("video_download_url") or "").strip()
+    if re.match(r"(www\.|m\.|music\.)?(youtube\.com|youtu\.be)/", url, re.IGNORECASE):
+        url = f"https://{url}"
     parts = urllib.parse.urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.netloc:
         raise ValueError("enter a YouTube link or an http(s) link to a video file first")
