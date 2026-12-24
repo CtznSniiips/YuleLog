@@ -14,8 +14,6 @@ _PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(_PLUGIN_DIR, "plugin.json"), encoding="utf-8") as _fh:
     _MANIFEST = json.load(_fh)
 
-MAX_VIDEO_BYTES = 2 * 1024 ** 3
-
 
 def _load(name):
     """Load a sibling module by file path (robust across Dispatcharr plugin
@@ -138,7 +136,12 @@ class Plugin:
         if action == "test_sources":
             return self._test(settings)
         if action == "download_video":
-            return self._download(settings, data_dir, context)
+            return self._video_job(lambda v, *a: v.download(*a), settings, data_dir, context)
+        if action == "optimize_video":
+            return self._video_job(lambda v, *a: (False, v.optimize_library_video(*a)), settings, data_dir, context)
+        if action == "stop_video_job":
+            running = _load("videos").request_stop(data_dir)
+            return {"status": "ok", "message": "Stopping the video job." if running else "No video job is running."}
         if action == "restart_streams":
             return self._restart(settings)
         if action == "reload_lists":
@@ -298,43 +301,18 @@ class Plugin:
             return {"status": "ok", "message": "Nothing to test yet: no music servers or SiriusXM channels set up."}
         return {"status": "partial" if failed else "ok", "message": "\n".join(lines), "details": lines}
 
-    def _download(self, settings, data_dir, context):
-        url = str(settings.get("video_download_url") or "").strip()
-        parsed = urllib.parse.urlsplit(url)
-        if parsed.scheme not in ("http", "https") or not parsed.netloc:
-            return {"status": "error", "message": "Enter an http(s) link to a video file first."}
-        name = os.path.basename(urllib.parse.unquote(parsed.path)) or "video.mp4"
-        name = "".join(ch if ch.isalnum() or ch in " ._-" else "_" for ch in name).strip(" .") or "video.mp4"
-        if not name.lower().endswith(_cfg().VIDEO_EXTS):
-            name += ".mp4"
-        vdir = _cfg().video_dir(data_dir)
-        os.makedirs(vdir, exist_ok=True)
-        dest = os.path.join(vdir, name)
-        tmp = dest + ".part"
-        progress = context.get("report_progress") or (lambda *a: None)
-        req = urllib.request.Request(url, headers={"User-Agent": "YuleLog-Dispatcharr/1.0"})
+    def _video_job(self, work, settings, data_dir, context):
+        """No plugin reload afterwards: it would cut off playing channels, maybe
+        hours after the button was clicked."""
+        videos = _load("videos")
+        report = context.get("report_progress") or (lambda *a: None)
         try:
-            with urllib.request.urlopen(req, timeout=30) as resp, open(tmp, "wb") as out:
-                total = int(resp.headers.get("Content-Length") or 0)
-                if total > MAX_VIDEO_BYTES:
-                    raise ValueError("the file is larger than 2 GB")
-                got = 0
-                while True:
-                    chunk = resp.read(1024 * 1024)
-                    if not chunk:
-                        break
-                    got += len(chunk)
-                    if got > MAX_VIDEO_BYTES:
-                        raise ValueError("the file is larger than 2 GB")
-                    out.write(chunk)
-                    if total:
-                        progress(int(got * 100 / total), f"Downloaded {got // (1024 * 1024)} MB")
-            os.replace(tmp, dest)
+            partial, message = work(videos, settings, data_dir, report)
+        except videos.Stopped:
+            return {"status": "ok", "message": "Stopped; nothing was saved."}
         except Exception as exc:
-            try:
-                os.remove(tmp)
-            except OSError:
-                pass
-            return {"status": "error", "message": f"Download failed: {exc}"}
-        return {"status": "ok", "message": f"Saved {name}. Pick '{name}' as a channel's video.",
-                "_dispatcharr": {"refresh": "plugin"}}
+            logger.warning("YuleLog video job failed: %s", exc)
+            text = str(exc)
+            return {"status": "error", "message": text[:1].upper() + text[1:]}
+        logger.info("YuleLog: %s", message)
+        return {"status": "partial" if partial else "ok", "message": message}

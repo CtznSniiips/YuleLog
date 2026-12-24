@@ -85,7 +85,9 @@ in one place, the **video library**:
 - **The upload page**: turn on *Video upload page* under *Fireplace videos* and restart Dispatcharr. Open
   `http://<dispatcharr-host>:9394/`, sign in with a Dispatcharr admin account, and drag videos in. If Dispatcharr
   runs in Docker with port mappings (not host networking), publish port 9394 as well.
-- **Download**: paste a direct video link into *Video URL to download* and click **Download Video**.
+- **Download**: paste a YouTube link, or a direct link to a video file, into *Video link to download*, click Save, then
+  **Download Video**. Only download videos you have permission to use: your own, ones whose owner said yes, or ones
+  under a license that allows it, such as Creative Commons. YouTube's terms don't allow other downloads.
 
 Then click **Reload Video List** and choose the video in a channel's *Video* setting, where it's listed by name, such as
 `Christmas/Stone hearth.mp4`. Reloading restarts any YuleLog channel that is playing.
@@ -105,6 +107,25 @@ folder*.
 or longer at a random spot each time the channel starts, so a long video doesn't always open the same way. It
 then plays to the end and carries on from the beginning, so the whole video still plays in order. Short loops
 (like the built-in ones) always start at the beginning.
+
+### Optimize Video
+
+Makes a smaller copy that is easy to play and loops smoothly. Choose a video and your options under *Optimize videos*,
+click Save, then **Optimize Video**. Downloads go through the same step unless you turn that off.
+
+| Option | What it does |
+|---|---|
+| Format | **H.264** converts faster. **H.265** makes a file about a third smaller but takes about three times as long. |
+| File size | *Best quality*, *Balanced* or *Smallest file*. The result is never set to a higher bitrate than the original. |
+| Resolution | 1080p, 720p or the original size. Videos are never enlarged. |
+| Longest video to make | One hour unless you change it. Channels loop, so a 10-hour video rarely needs to be kept whole. |
+| Skip at the start / end | Cuts off an intro or outro. |
+| Smooth loop | Fades the end into the beginning over two seconds. |
+| Keep the video's own sound | Turn off if the channel plays music. |
+| Replace the original | Off by default. When on, the original is deleted once the new file has been checked. |
+
+It runs in the background on half of the CPU, one video at a time. **Stop Video Job** cancels it. If YouTube downloads
+stop working, look for a YuleLog update: YouTube changes often, and the downloader has to keep up.
 
 ### Preparing your own video
 

@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "YuleLog",
-  "version": "0.2.16",
+  "version": "0.2.17",
   "description": "Cozy fireplace channels: a looping fire (or any channel) with music from Navidrome/Subsonic, Music Assistant, SUB/WAVE or another channel's audio, plus a now-playing overlay.",
   "author": "CtznSniiips",
   "license": "MIT",
@@ -48,11 +48,28 @@
     {
       "id": "download_video",
       "label": "Download Video",
-      "description": "Download the video from 'Video URL to download' into YuleLog's video library (up to 2 GB).",
+      "description": "Download the YouTube video or video file from 'Video link to download' into the video library, and optimize it if that is on.",
       "button_label": "Download",
       "button_variant": "outline",
       "button_color": "orange",
       "async": true
+    },
+    {
+      "id": "optimize_video",
+      "label": "Optimize Video",
+      "description": "Make a smaller, smoothly looping version of the video chosen under 'Optimize videos'. Runs in the background.",
+      "button_label": "Optimize",
+      "button_variant": "outline",
+      "button_color": "orange",
+      "async": true
+    },
+    {
+      "id": "stop_video_job",
+      "label": "Stop Video Job",
+      "description": "Stop the download or optimization that is running.",
+      "button_label": "Stop",
+      "button_variant": "outline",
+      "button_color": "red"
     },
     {
       "id": "reload_lists",

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.17 - 2026-12-24
+
+- **YouTube links**: paste one into *Video link to download* and click *Download Video*. Only download videos you have
+  permission to use.
+- **Optimize Video**: makes a smaller, smoothly looping copy of any video in the library, with a choice of H.264 or
+  H.265, file size, resolution, length, trimming and sound. Downloads are optimized automatically unless you turn it off.
+- *Stop Video Job* cancels a download or conversion. Finished jobs no longer reload the plugin, which cut off playing
+  channels; click *Reload Video List* when it suits you.
+
 ## 0.2.16 - 2026-12-24
 
 - Local videos now live in one place, `/data/plugins/_data/yulelog/videos/`. Folders inside it are allowed, and

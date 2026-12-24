@@ -59,6 +59,17 @@ GLOBAL_DEFAULTS = {
     "stl_sooner": False,
     "video_download_url": "",
     "video_folder": "",
+    "opt_after_download": True,
+    "opt_video": "_none",
+    "opt_resolution": "1080",
+    "opt_codec": "h264",
+    "opt_quality": "balanced",
+    "opt_length": "60",
+    "opt_skip_start": 0,
+    "opt_skip_end": 0,
+    "opt_sound": True,
+    "opt_loop": True,
+    "opt_replace": False,
     "upload_enabled": False,
     "upload_port": 9394,
 }
@@ -387,6 +398,10 @@ def replace_missing_video(cfg, code_dir):
     video = cfg["video"]
     path = str(video.get("path") or "")
     if video.get("kind") != "file" or "://" in path or os.path.isfile(path):
+        return None
+    converted = os.path.splitext(path)[0] + ".mp4"      # "Optimize Video" replaced e.g. a .webm
+    if os.path.isfile(converted):
+        video["path"] = converted
         return None
     video["path"] = os.path.join(code_dir, "assets", "videos", BUILTIN_VIDEO[8:])
     return path

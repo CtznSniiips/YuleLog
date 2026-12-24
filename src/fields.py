@@ -213,8 +213,48 @@ def _global_fields(settings, data_dir, cat):
                       "it on, and publish the port if Dispatcharr runs in Docker with port mappings."},
         {"id": "upload_port", "label": "Upload page port", "type": "number", "section": "sec_videos",
          "default": G["upload_port"]},
-        {"id": "video_download_url", "label": "Video URL to download", "type": "string",
-         "section": "sec_videos", "default": "", "placeholder": "https://upload.wikimedia.org/...webm"},
+        {"id": "video_download_url", "label": "Video link to download", "type": "string",
+         "section": "sec_videos", "default": "", "placeholder": "https://www.youtube.com/watch?v=...",
+         "help_text": "A YouTube video, or a direct link to a video file. Click Save, then 'Download Video'. Only "
+                      "download videos you have permission to use, such as your own or Creative Commons ones."},
+
+        {"id": "sec_optimize", "label": "Optimize videos", "type": "section", "collapsed": True},
+        {"id": "opt_info", "label": "About", "type": "info", "section": "sec_optimize",
+         "description": "Makes a smaller copy of a video that is easy to play and loops smoothly. Used by 'Optimize "
+         "Video' for the video chosen here, and after each download if that is on. It runs in the background on half "
+         "of the CPU; an hour of video can take from several minutes to a few hours. Click Save before starting."},
+        {"id": "opt_video", "label": "Video to optimize", "type": "select", "section": "sec_optimize",
+         "default": G["opt_video"], "options": _opts(("_none", "Choose a video")) + [
+             {"value": v, "label": v} for v in videos]},
+        {"id": "opt_after_download", "label": "Optimize downloads automatically", "type": "boolean",
+         "section": "sec_optimize", "default": G["opt_after_download"]},
+        {"id": "opt_codec", "label": "Format", "type": "select", "section": "sec_optimize", "default": G["opt_codec"],
+         "options": _opts(("h264", "H.264 (faster to convert)"), ("h265", "H.265 (smaller file, about 3x slower to convert)")),
+         "help_text": "This is only how the file is stored. Channels are always sent in the format set under output."},
+        {"id": "opt_quality", "label": "File size", "type": "select", "section": "sec_optimize",
+         "default": G["opt_quality"],
+         "options": _opts(("best", "Best quality"), ("balanced", "Balanced"), ("small", "Smallest file")),
+         "help_text": "At most, per hour of 1080p: Best 3.7 GB, Balanced 2.1 GB, Smallest 1.2 GB. With H.265: 2.3, 1.4 "
+                      "and 0.8 GB. Calm fires usually come out much smaller."},
+        {"id": "opt_resolution", "label": "Resolution", "type": "select", "section": "sec_optimize",
+         "default": G["opt_resolution"], "options": _opts(("1080", "1080p"), ("720", "720p"), ("0", "Same as the original")),
+         "help_text": "Videos are never enlarged."},
+        {"id": "opt_length", "label": "Longest video to make", "type": "select", "section": "sec_optimize",
+         "default": G["opt_length"], "options": _opts(("10", "10 minutes"), ("30", "30 minutes"), ("60", "1 hour"),
+                                                      ("120", "2 hours"), ("0", "No limit")),
+         "help_text": "Channels loop the video, so a 10-hour one rarely needs to be kept whole."},
+        {"id": "opt_skip_start", "label": "Skip at the start (seconds)", "type": "number", "section": "sec_optimize",
+         "default": 0, "help_text": "Cuts off an intro."},
+        {"id": "opt_skip_end", "label": "Skip at the end (seconds)", "type": "number", "section": "sec_optimize",
+         "default": 0, "help_text": "Cuts off an outro. Not needed if the length limit already ends the video earlier."},
+        {"id": "opt_loop", "label": "Smooth loop", "type": "boolean", "section": "sec_optimize", "default": G["opt_loop"],
+         "help_text": "Fades the end into the beginning over 2 seconds, so the restart is hard to notice."},
+        {"id": "opt_sound", "label": "Keep the video's own sound", "type": "boolean", "section": "sec_optimize",
+         "default": G["opt_sound"], "help_text": "Only needed for channels that use the video's own sound."},
+        {"id": "opt_replace", "label": "Replace the original", "type": "boolean", "section": "sec_optimize",
+         "default": G["opt_replace"],
+         "help_text": "Off: 'Optimize Video' saves a copy next to the original. On: the original is deleted once the "
+                      "new file has been checked, including any parts you cut off."},
     ]
     if str(_config.gget(settings, "video_folder") or "").strip():       # only for those who set it before 0.2.16
         fields.append(
