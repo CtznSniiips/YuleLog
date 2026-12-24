@@ -92,6 +92,51 @@ def test_cuts_length_sound_and_no_loop(lib):
         videos.plan({"duration": 9, "fps": 30}, dict(opt, skip_start=8))
 
 
+@pytest.mark.parametrize("codec", ["h264", "h265"])
+def test_hardware_arguments(codec):
+    opt = videos.options({"opt_encoder": "hardware", "opt_codec": codec, "video_encoder": "h264_vaapi"})
+    assert opt["hardware"] and opt["channel_encoder"] == "vaapi" and not videos.options({})["hardware"]
+    info = {"duration": 100, "fps": 30, "width": 1920, "height": 1080, "index": 0, "audio": True, "kbps": 20000}
+    family = {"h264": "h264", "h265": "hevc"}[codec]
+    known = {}
+    for kind, modes in videos.HARDWARE.items():
+        for mode in modes:
+            p = videos.plan(info, opt, (kind, mode))
+            assert f"{family}_{kind}" in p["out"] and p["out"][1] == "[hw]" and p["graph"].endswith("[hw]")
+            assert "-crf" not in p["out"] and "-pix_fmt" not in p["out"]
+            assert ("hwupload" in p["graph"]) == (kind == "vaapi") == bool(p["before"])
+            # every private option is one this FFmpeg's encoder knows
+            text = known.setdefault(kind, subprocess.run(["ffmpeg", "-hide_banner", "-h", f"encoder={family}_{kind}"],
+                                                         capture_output=True, text=True).stdout)
+            if "AVOptions" in text:
+                for name in {"-rc", "-cq", "-qp", "-rc_mode", "-preset"} & set(p["out"]):
+                    assert f"  {name} " in text, (kind, name)
+
+
+def test_hardware_falls_back_to_the_cpu(lib, monkeypatch):
+    source = make(lib / "src.mp4")
+    _srv, base = fakes.static({"/fire.mp4": source.read_bytes()})
+    go = lambda: run("download_video", lib, video_download_url=f"{base}/fire.mp4", opt_encoder="hardware",  # noqa: E731
+                     video_encoder="h264_qsv")[0]
+    tried = []
+    real = videos.hardware_args
+    monkeypatch.setattr(videos, "hardware_args", lambda kind, mode, *a: tried.append((kind, mode)) or real(kind, mode, *a))
+    result = go()                                       # there is no GPU where the tests run
+    assert result["status"] == "ok" and "on the CPU because" in result["message"], result
+    assert tried[0] == ("qsv", "bitrate") and len(tried) == 6
+    # stands in for a working chip
+    monkeypatch.setattr(videos, "hardware_args", lambda *a: ["-c:v", "libx264", "-preset", "ultrafast"])
+    result = go()
+    assert "converted with Intel Quick Sync" in result["message"], result
+    # passes the check, then fails on the real video
+    calls = []
+    monkeypatch.setattr(videos, "hardware_args", lambda *a: calls.append(1) or (
+        ["-c:v", "libx264"] if len(calls) == 1 else ["-c:v", "nonsense"]))
+    result = go()
+    assert len(calls) == 2 and "on the CPU because" in result["message"], result
+    assert len(config.library_videos(str(lib))) == 3
+
+
 def test_plan_sizes():
     opt = videos.options({})
     info = {"duration": 100, "fps": 30, "width": 3840, "height": 2160, "index": 0, "audio": True, "kbps": 20000}

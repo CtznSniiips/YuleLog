@@ -228,6 +228,12 @@ def _global_fields(settings, data_dir, cat):
          "help_text": "Uses the options below to make a smaller file that loops smoothly. Off: the video is kept as it "
                       "was downloaded, and only the time limit applies. Runs in the background on half of the CPU; an "
                       "hour of video can take from several minutes to a few hours."},
+        {"id": "opt_encoder", "label": "Convert with", "type": "select", "section": "sec_download",
+         "default": G["opt_encoder"], "options": _opts(("cpu", "CPU (slower, smaller file)"),
+                                                       ("hardware", "Hardware (faster, larger file)")),
+         "help_text": "The CPU takes longer but makes a smaller file at the same quality, and each video is only "
+                      "converted once. Hardware uses the 'Video encoder' chosen for your channels, or another one that "
+                      "works here, and falls back to the CPU if none does."},
         {"id": "opt_codec", "label": "Format", "type": "select", "section": "sec_download", "default": G["opt_codec"],
          "options": _opts(("h264", "H.264 (faster to convert)"), ("h265", "H.265 (smaller file, about 3x slower to convert)")),
          "help_text": "This is only how the file is stored. Channels are always sent in the format set under output."},
@@ -252,7 +258,7 @@ def _global_fields(settings, data_dir, cat):
         fields.append(
             {"id": "video_folder", "label": "Old video folder", "type": "string", "section": "sec_videos", "default": "",
              "help_text": "Still works, but videos now live in the library folder above. To switch: move your videos "
-                          "there, click 'Reload Video List', choose them again in each channel, then clear this."})
+                          "there, click 'Reload Video List', choose them again in each channel, then delete the path in this box and save. Your files aren't touched."})
     return fields
 
 

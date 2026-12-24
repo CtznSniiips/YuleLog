@@ -62,6 +62,7 @@ GLOBAL_DEFAULTS = {
     "download_minutes": 60,
     "opt_after_download": True,
     "opt_resolution": "1080",
+    "opt_encoder": "cpu",
     "opt_codec": "h264",
     "opt_quality": "balanced",
     "opt_skip_start": 0,
